@@ -53,6 +53,12 @@ const schema = [
     date date primary key,
     content_id int not null references daily_contents(id) on delete cascade
   )`,
+  `alter table users add column if not exists is_admin boolean not null default false`,
+  `alter table daily_contents add column if not exists reviewed_by uuid references users(id) on delete set null`,
+  `alter table daily_contents add column if not exists reviewed_at timestamptz`,
+  // Les brouillons fournis occupent les premiers numéros.
+  `create sequence if not exists daily_contents_id_seq start 1000`,
+  `alter table daily_contents alter column id set default nextval('daily_contents_id_seq')`,
 ];
 
 /** memory: true sert aux tests. */
@@ -92,7 +98,9 @@ async function seed(db: Db) {
       );
     }
   }
-  // Ne remplace jamais un contenu déjà présent : il a pu être corrigé par un relecteur.
+  // Remplissage initial seulement : un brouillon supprimé ou corrigé ne doit pas revenir.
+  const existing = await db.query('select 1 from daily_contents limit 1');
+  if (existing.rows[0]) return;
   for (const [i, d] of drafts.entries()) {
     await db.query(
       `insert into daily_contents (id, theme, book, chapter, verse, explanation, prayer, meditation, action)

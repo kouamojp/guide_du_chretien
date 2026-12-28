@@ -38,7 +38,10 @@ export default async function Home() {
   const { user, content } = session.data;
   return (
     <div className="page">
-      <header className="bar"><span className="brand">Le Guide du Chrétien</span></header>
+      <header className="bar">
+        <span className="brand">Le Guide du Chrétien</span>
+        {user.isAdmin && <nav className="nav"><Link href="/admin">Administration</Link></nav>}
+      </header>
       <main>
         <p className="day">{formatDay(content.date)}, thème : {content.theme.toLowerCase()}</p>
         <h1>Bonjour {user.name}</h1>

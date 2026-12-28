@@ -55,6 +55,67 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Saisissez votre mot de passe.').max(200),
 });
 
+/** Livres dans l'ordre de la Bible, avec les codes de la table bible_verses. */
+export const bookNames: Record<string, string> = {
+  GEN: 'Genèse', EXO: 'Exode', LEV: 'Lévitique', NUM: 'Nombres', DEU: 'Deutéronome', JOS: 'Josué', JDG: 'Juges', RUT: 'Ruth',
+  '1SA': '1 Samuel', '2SA': '2 Samuel', '1KI': '1 Rois', '2KI': '2 Rois', '1CH': '1 Chroniques', '2CH': '2 Chroniques',
+  EZR: 'Esdras', NEH: 'Néhémie', EST: 'Esther', JOB: 'Job', PSA: 'Psaumes', PRO: 'Proverbes', ECC: 'Ecclésiaste',
+  SOL: 'Cantique des cantiques', ISA: 'Ésaïe', JER: 'Jérémie', LAM: 'Lamentations', EZE: 'Ézéchiel', DAN: 'Daniel', HOS: 'Osée',
+  JOE: 'Joël', AMO: 'Amos', OBA: 'Abdias', JON: 'Jonas', MIC: 'Michée', NAH: 'Nahum', HAB: 'Habacuc', ZEP: 'Sophonie',
+  HAG: 'Aggée', ZEC: 'Zacharie', MAL: 'Malachie',
+  MAT: 'Matthieu', MAR: 'Marc', LUK: 'Luc', JOH: 'Jean', ACT: 'Actes', ROM: 'Romains', '1CO': '1 Corinthiens', '2CO': '2 Corinthiens',
+  GAL: 'Galates', EPH: 'Éphésiens', PHI: 'Philippiens', COL: 'Colossiens', '1TH': '1 Thessaloniciens', '2TH': '2 Thessaloniciens',
+  '1TI': '1 Timothée', '2TI': '2 Timothée', TIT: 'Tite', PHM: 'Philémon', HEB: 'Hébreux', JAM: 'Jacques', '1PE': '1 Pierre',
+  '2PE': '2 Pierre', '1JO': '1 Jean', '2JO': '2 Jean', '3JO': '3 Jean', JUD: 'Jude', REV: 'Apocalypse',
+};
+
+/** Les 12 thèmes de la page de présentation. */
+export const themes = [
+  'Foi', 'Amour', 'Paix', 'Richesse', 'Santé', 'Succès', 'Mariage', 'Discipline', 'Motivation', 'Leadership',
+  'Combat spirituel', 'Prospérité divine',
+] as const;
+
+const longText = z.string().trim().min(1, 'Ce texte est obligatoire.').max(3000, 'Ce texte dépasse 3 000 caractères.');
+const position = (message: string) => z.coerce.number(message).int(message).min(1, message).max(200, message);
+
+export const contentSchema = z.object({
+  theme: z.enum(themes, 'Choisissez un thème.'),
+  book: z.string('Choisissez un livre.').refine((b) => Object.hasOwn(bookNames, b), 'Choisissez un livre.'),
+  chapter: position('Chapitre invalide.'),
+  verse: position('Verset invalide.'),
+  explanation: longText,
+  prayer: longText,
+  meditation: longText,
+  action: longText,
+  /** true : relu et publié. false : brouillon, jamais servi en production. */
+  reviewed: z.boolean(),
+});
+
+export type ContentInput = z.output<typeof contentSchema>;
+
+export interface AdminContent extends Omit<ContentInput, 'theme'> {
+  id: number;
+  theme: string;
+  reference: string;
+  verseText: string;
+  reviewedBy: string | null;
+  /** Dernière date attribuée, passée ou à venir. */
+  lastDate: string | null;
+}
+
+export interface AdminOverview {
+  contents: AdminContent[];
+  accounts: number;
+}
+
+export interface ScheduleDay {
+  date: string;
+  /** true si la journée a déjà commencé quelque part : son verset ne change plus. */
+  locked: boolean;
+  /** null : le contenu sera choisi automatiquement. */
+  content: { id: number; theme: string; reference: string; reviewed: boolean } | null;
+}
+
 export type RegisterInput = z.input<typeof registerSchema>;
 export type LoginInput = z.input<typeof loginSchema>;
 
@@ -64,6 +125,7 @@ export interface User {
   email: string;
   goal: Goal;
   timezone: string;
+  isAdmin: boolean;
 }
 
 export interface DailyContent {
@@ -151,6 +213,15 @@ export function createClient({ baseUrl, client, getToken }: ClientOptions) {
     logout: () => request<void>('POST', '/auth/logout'),
     today: () => request<TodayResponse>('GET', '/today'),
     deleteAccount: () => request<void>('DELETE', '/me'),
+    admin: {
+      verse: (book: string, chapter: string, verse: string) =>
+        request<{ text: string }>('GET', `/admin/verse?${new URLSearchParams({ book, chapter, verse })}`),
+      createContent: (input: ContentInput) => request<AdminContent>('POST', '/admin/contents', input),
+      updateContent: (id: number, input: ContentInput) => request<AdminContent>('PUT', `/admin/contents/${id}`, input),
+      deleteContent: (id: number) => request<void>('DELETE', `/admin/contents/${id}`),
+      schedule: (date: string, contentId: number) => request<void>('PUT', `/admin/schedule/${date}`, { contentId }),
+      unschedule: (date: string) => request<void>('DELETE', `/admin/schedule/${date}`),
+    },
   };
 }
 

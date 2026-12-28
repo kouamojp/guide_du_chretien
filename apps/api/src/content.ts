@@ -1,14 +1,3 @@
-/** Noms français des livres utilisés dans les contenus. Compléter en ajoutant des contenus. */
-export const bookNames: Record<string, string> = {
-  JOS: 'Josué',
-  PSA: 'Psaumes',
-  PRO: 'Proverbes',
-  MAR: 'Marc',
-  ROM: 'Romains',
-  HEB: 'Hébreux',
-  JAM: 'Jacques',
-};
-
 /**
  * Brouillons de démonstration, à faire relire avant toute mise en ligne.
  * Le texte du verset n'est jamais écrit ici : il vient de la table bible_verses.

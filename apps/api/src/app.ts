@@ -1,25 +1,20 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
-  ApiError, fieldErrors, loginSchema, registerSchema,
+  ApiError, bookNames, fieldErrors, loginSchema, registerSchema,
   type AuthResponse, type TodayResponse, type User,
 } from '@gdc/shared';
 import { createLimiter, hashPassword, hashToken, newToken, verifyPassword } from './auth.ts';
-import { bookNames } from './content.ts';
+import { adminRoutes } from './admin.ts';
+import { localDate } from './dates.ts';
 import type { Db } from './db.ts';
 
 const COOKIE = 'gdc_session';
 const SESSION_DAYS = 30;
-const USER_COLUMNS = 'users.id, users.name, users.email, users.goal, users.timezone';
+const USER_COLUMNS = 'users.id, users.name, users.email, users.goal, users.timezone, users.is_admin as "isAdmin"';
 
 interface Options {
   production?: boolean;
   now?: () => Date;
-}
-
-export function localDate(now: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
-  const get = (type: string) => parts.find((p) => p.type === type)!.value;
-  return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
 function readToken(req: Request) {
@@ -180,6 +175,8 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
     };
     res.json(body);
   });
+
+  app.use('/admin', adminRoutes(db, requireUser, now));
 
   app.use((_req, _res, next) => next(new ApiError('Adresse introuvable.', 404)));
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

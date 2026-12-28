@@ -46,8 +46,8 @@ export function AuthForm({ mode }: { mode: 'register' | 'login' }) {
     setErrors({});
     setBusy(true);
     try {
-      await (registering ? api.register(input as RegisterInput) : api.login(input as LoginInput));
-      router.replace('/');
+      const { user } = await (registering ? api.register(input as RegisterInput) : api.login(input as LoginInput));
+      router.replace(user.isAdmin ? '/admin' : '/');
       router.refresh();
     } catch (e) {
       const error = e instanceof ApiError ? e : new ApiError('Une erreur est survenue.', 0);

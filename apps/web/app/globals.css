@@ -65,3 +65,37 @@ form { display: grid; gap: 1.1rem; margin-top: 1.75rem; }
 .part.do { padding: 1.25rem; background: var(--surfaceRaised); border-radius: 8px; }
 .notice { margin-top: 1rem; padding: 0.75rem 1rem; background: var(--surface); border-radius: 6px; }
 .account { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; margin-top: 3rem; }
+
+/* Administration */
+.wide { max-width: 56rem; }
+.nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font: 500 0.95rem var(--font-ui), sans-serif; }
+.nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.nav a[aria-current] { color: var(--ivory); text-decoration-thickness: 2px; }
+.admin-title { font-size: clamp(1.5rem, 5vw, 2rem); margin-top: 1.5rem; }
+.admin-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.75rem 1.5rem; margin-bottom: 0.5rem; }
+.filters { margin-top: 1rem; }
+.back { margin-top: 1.25rem; }
+.rows { list-style: none; padding: 0; margin-top: 0.75rem; border-top: 1px solid rgb(201 168 76 / 0.25); }
+.rows > li { border-bottom: 1px solid rgb(201 168 76 / 0.25); }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1.5rem; padding: 0.9rem 0; color: var(--ivory); text-decoration: none; }
+a.row:hover strong { text-decoration: underline; }
+.row-main { flex: 1 1 18rem; min-width: 0; }
+.row strong { display: block; font: 600 1rem/1.5 var(--font-ui), sans-serif; }
+.excerpt { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1.1rem; color: var(--ivoryDim); }
+.row-side { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.9rem; }
+.tag { padding: 0.1rem 0.6rem; border: 1px solid var(--ivoryDim); border-radius: 4px; }
+.tag.ok { color: var(--night); background: var(--gold); border-color: var(--gold); }
+.day-choice { flex: 0 1 22rem; }
+.field textarea {
+  width: 100%; padding: 0.7rem 0.8rem; resize: vertical;
+  font: 400 1rem/1.6 var(--font-ui), sans-serif; color: var(--ivory);
+  background: var(--surface); border: 1px solid #6d6470; border-radius: 6px;
+}
+.content-form { max-width: 42rem; }
+.reference { display: grid; grid-template-columns: 1fr 6rem 6rem; gap: 0.75rem; align-items: start; }
+.preview { padding: 1rem 1.25rem; background: var(--surfaceRaised); border-radius: 8px; font-style: italic; }
+.remove { margin-top: 1.5rem; }
+@media (max-width: 30rem) {
+  .reference { grid-template-columns: 1fr 1fr; }
+  .reference > :first-child { grid-column: 1 / -1; }
+}

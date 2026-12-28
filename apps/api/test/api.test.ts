@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
-import type { AuthResponse, TodayResponse } from '@gdc/shared';
-import { createApp, localDate } from '../src/app.ts';
-import { bookNames, drafts } from '../src/content.ts';
+import { bookNames, type AdminContent, type AdminOverview, type AuthResponse, type ScheduleDay, type TodayResponse } from '@gdc/shared';
+import { createApp } from '../src/app.ts';
+import { drafts } from '../src/content.ts';
+import { localDate } from '../src/dates.ts';
 import { openDb, type Db } from '../src/db.ts';
 
 let db: Db;
@@ -48,6 +49,8 @@ async function signUp(email: string, extra = {}) {
 test('la Bible complète est importée et chaque contenu a un nom de livre', async () => {
   const { rows } = await db.query<{ n: number; b: number }>('select count(*)::int n, count(distinct book)::int b from bible_verses');
   assert.deepEqual(rows[0], { n: 31170, b: 66 });
+  const books = await db.query<{ book: string }>('select distinct book from bible_verses');
+  assert.deepEqual(books.rows.map((r) => r.book).sort(), Object.keys(bookNames).sort());
   for (const d of drafts) assert.ok(bookNames[d.book], d.book);
 });
 
@@ -144,4 +147,82 @@ test('valider ou retirer des contenus ne change pas le verset en cours de journ�
   // Seule exception : le contenu du jour est lui-même retiré.
   await db.query("update daily_contents set reviewed = false where id = (select content_id from daily_schedule where date = '2027-01-10')");
   assert.notEqual(await at('2027-01-10T19:00:00Z'), morning);
+});
+
+async function signUpAdmin(email: string) {
+  const token = await signUp(email);
+  await db.query('update users set is_admin = true where email = $1', [email]);
+  return bearer(token);
+}
+const draft = {
+  theme: 'Paix', book: 'JOH', chapter: 14, verse: 27, explanation: 'Explication', prayer: 'Prière',
+  meditation: 'Méditation', action: 'Action', reviewed: false,
+};
+
+test("l'administration est fermée aux visiteurs et aux comptes ordinaires", async () => {
+  // S'inscrire en se déclarant administrateur ne donne aucun droit.
+  const user = bearer(await signUp('curieux@example.com', { isAdmin: true, is_admin: true }));
+  for (const [method, path] of [
+    ['GET', '/admin/contents'], ['GET', '/admin/contents/1'], ['POST', '/admin/contents'], ['PUT', '/admin/contents/1'],
+    ['DELETE', '/admin/contents/1'], ['GET', '/admin/verse'], ['GET', '/admin/schedule'],
+    ['PUT', '/admin/schedule/2030-01-01'], ['DELETE', '/admin/schedule/2030-01-01'],
+  ] as const) {
+    const body = method === 'POST' || method === 'PUT' ? draft : undefined;
+    assert.equal((await call(method, path, body)).status, 401, path);
+    assert.equal((await call(method, path, body, user)).status, 403, path);
+  }
+});
+
+test('admin : créer, relire, publier, puis supprimer un contenu', async () => {
+  const admin = await signUpAdmin('admin@example.com');
+  const bad = await call('POST', '/admin/contents', { ...draft, verse: 99, prayer: 'x' }, admin);
+  assert.equal(bad.status, 400);
+  assert.ok(((await bad.json()) as { fields: Record<string, string> }).fields.verse);
+  assert.equal((await call('POST', '/admin/contents', { ...draft, prayer: '  ' }, admin)).status, 400);
+
+  const created = await call('POST', '/admin/contents', draft, admin);
+  assert.equal(created.status, 201);
+  const content = (await created.json()) as AdminContent;
+  assert.equal(content.reference, 'Jean 14:27');
+  assert.match(content.verseText, /paix/);
+  assert.equal(content.reviewedBy, null);
+
+  const path = `/admin/contents/${content.id}`;
+  const published = (await (await call('PUT', path, { ...draft, prayer: 'Corrigée', reviewed: true }, admin)).json()) as AdminContent;
+  assert.deepEqual([published.prayer, published.reviewed, published.reviewedBy], ['Corrigée', true, 'Test']);
+  assert.equal((await call('DELETE', path, undefined, admin)).status, 409);
+  await call('PUT', path, draft, admin);
+  assert.equal((await call('DELETE', path, undefined, admin)).status, 204);
+  assert.equal((await call('GET', path, undefined, admin)).status, 404);
+  assert.equal((await call('GET', '/admin/contents/abc', undefined, admin)).status, 404);
+  const { contents } = (await (await call('GET', '/admin/contents', undefined, admin)).json()) as AdminOverview;
+  assert.equal(contents.length, drafts.length);
+});
+
+test('admin : un contenu programmé sort à la date prévue, sans toucher aux jours commencés', async () => {
+  now = new Date('2027-03-01T08:00:00Z');
+  const admin = await signUpAdmin('calendrier@example.com');
+  const create = async (reviewed: boolean) =>
+    ((await (await call('POST', '/admin/contents', { ...draft, reviewed }, admin)).json()) as AdminContent).id;
+  const id = await create(true);
+  const put = async (date: string, contentId: number) =>
+    (await call('PUT', `/admin/schedule/${date}`, { contentId }, admin)).status;
+  assert.equal(await put('2027-03-05', id), 204);
+  assert.equal(await put('2027-03-05', await create(false)), 409);
+  assert.equal(await put('2027-03-01', id), 409);
+  assert.equal(await put('2027-02-31', id), 400);
+  assert.equal(await put('2027-03-06', id), 204);
+  assert.equal((await call('DELETE', '/admin/schedule/2027-03-06', undefined, admin)).status, 204);
+
+  const days = (await (await call('GET', '/admin/schedule', undefined, admin)).json()) as ScheduleDay[];
+  assert.equal(days.length, 30);
+  assert.deepEqual([days[0]!.date, days[0]!.locked, days[1]!.locked], ['2027-03-01', true, false]);
+  assert.deepEqual([days[4]!.content?.id, days[5]!.content], [id, null]);
+
+  now = new Date('2027-03-05T08:00:00Z');
+  const today = (await (await call('GET', '/today', undefined, admin, prod)).json()) as TodayResponse;
+  assert.equal(today.content.verse.reference, 'Jean 14:27');
+  // À 11 h UTC, le 6 mars a commencé à Kiritimati.
+  now = new Date('2027-03-05T11:00:00Z');
+  assert.equal(await put('2027-03-06', id), 409);
 });

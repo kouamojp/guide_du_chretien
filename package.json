@@ -8,6 +8,7 @@
     "dev": "concurrently -k -n api,web -c yellow,cyan \"npm run dev -w api\" \"npm run dev -w web\"",
     "mobile": "npm run start -w mobile",
     "android": "npm run android -w mobile",
+    "admin": "npm run admin -w api --",
     "test": "npm test -w api",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build -w web"

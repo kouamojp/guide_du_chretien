@@ -37,11 +37,21 @@ Pour un vrai serveur PostgreSQL, copier `apps/api/.env.example` en `.env` et ren
 
 La Bible Louis Segond 1910 (domaine public, source : eBible.org) est importée au premier démarrage.
 
+## Administration
+
+L'espace `/admin` du site permet de créer, relire, publier et programmer les contenus. Pour donner l'accès à un compte déjà inscrit :
+
+```bash
+npm run admin -- adresse@exemple.com             # ajouter --retirer pour annuler
+```
+
+Avec PGlite, arrêter l'API avant de lancer cette commande.
+
 ## Contenus à relire
 
 Les 7 commentaires de `apps/api/src/content.ts` sont des brouillons. Ils portent une mention « en attente de relecture », et l'API refuse de les servir en production tant que `reviewed` vaut `false` dans la table `daily_contents`.
 
-Après le premier démarrage, une correction se fait dans la table : le fichier ne sert qu'au remplissage initial.
+Après le premier démarrage, une correction se fait dans l'administration : le fichier ne sert qu'au remplissage initial.
 
 ## Avant une mise en ligne
 
