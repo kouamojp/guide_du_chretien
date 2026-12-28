@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, bookNames, contentSchema, fieldErrors, themes, type AdminContent, type FieldErrors } from '@gdc/shared';
 import { api } from '@/lib/api';
 
@@ -10,7 +10,7 @@ const texts = [
   { name: 'explanation', label: 'Comprendre', hint: "Le contexte du passage, en quelques phrases simples." },
   { name: 'prayer', label: 'Prier', hint: undefined },
   { name: 'meditation', label: 'Méditer', hint: "Une question à se poser." },
-  { name: 'action', label: "Agir aujourd'hui", hint: 'Un geste concret, faisable dans la journée.' },
+  { name: 'action', label: "Agir aujourd’hui", hint: 'Un geste concret, faisable dans la journée.' },
 ] as const;
 
 function Field({ name, label, hint, error, children }: {
@@ -37,6 +37,30 @@ export function ContentForm({ content }: { content?: AdminContent }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const { book, chapter, verse } = place;
+  const dirty = useRef(false);
+
+  // Prévient avant de quitter un texte non enregistré, par un lien ou en fermant l'onglet.
+  useEffect(() => {
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (dirty.current) e.preventDefault();
+    };
+    const onClick = (e: MouseEvent) => {
+      const link = (e.target as Element).closest('a[href]');
+      if (!link || !dirty.current || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (window.confirm('Quitter sans enregistrer vos modifications ?')) {
+        dirty.current = false;
+      } else {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener('beforeunload', onUnload);
+    document.addEventListener('click', onClick, true);
+    return () => {
+      window.removeEventListener('beforeunload', onUnload);
+      document.removeEventListener('click', onClick, true);
+    };
+  }, []);
 
   useEffect(() => {
     if (!book || !chapter || !verse) {
@@ -63,6 +87,7 @@ export function ContentForm({ content }: { content?: AdminContent }) {
   }
 
   function done() {
+    dirty.current = false;
     router.push('/admin');
     router.refresh();
   }
@@ -123,7 +148,7 @@ export function ContentForm({ content }: { content?: AdminContent }) {
           {content.reviewed ? `Publié${content.reviewedBy ? `, relu par ${content.reviewedBy}` : ''}` : 'Brouillon, à relire'}
         </p>
       )}
-      <form onSubmit={submit} method="post" noValidate className="content-form">
+      <form onSubmit={submit} onChange={() => { dirty.current = true; }} method="post" noValidate className="content-form">
         <Field name="theme" label="Thème" error={errors.theme}>
           {(props) => (
             <select {...props} defaultValue={content?.theme ?? ''}>

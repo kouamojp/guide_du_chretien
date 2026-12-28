@@ -1,7 +1,8 @@
-import Link from 'next/link';
 import { formatDay } from '@gdc/shared';
 import { Account } from '@/components/account';
 import { Landing } from '@/components/landing';
+import { Leaf } from '@/components/leaf';
+import { SiteHeader } from '@/components/site-header';
 import { getToday } from '@/lib/session';
 
 export default async function Home() {
@@ -13,7 +14,7 @@ export default async function Home() {
     return (
       <main className="page">
         <div className="hero">
-          <h1>Le verset du jour n&apos;a pas pu s&apos;afficher</h1>
+          <h1>Le verset du jour n’a pas pu s’afficher</h1>
           <p className="intro">{session.message}</p>
           <a className="button" href="/">Réessayer</a>
         </div>
@@ -24,24 +25,11 @@ export default async function Home() {
   const { user, content } = session.data;
   return (
     <div className="page">
-      <header className="bar">
-        <span className="brand">Le Guide du Chrétien</span>
-        {user.isAdmin && <nav className="nav"><Link href="/admin">Administration</Link></nav>}
-      </header>
+      <SiteHeader current="today" isAdmin={user.isAdmin} />
       <main>
         <p className="day">{formatDay(content.date)}, thème : {content.theme.toLowerCase()}</p>
-        <h1>Bonjour {user.name}</h1>
-        {!content.reviewed && (
-          <p className="small notice">Commentaire provisoire, en attente de relecture. Le texte biblique est celui de l&apos;édition indiquée.</p>
-        )}
-        <blockquote className="verse">
-          <p>{content.verse.text}</p>
-          <footer>{content.verse.reference}, {content.verse.version}</footer>
-        </blockquote>
-        <section className="part"><h2>Comprendre</h2><p>{content.explanation}</p></section>
-        <section className="part"><h2>Prier</h2><p>{content.prayer}</p></section>
-        <section className="part"><h2>Méditer</h2><p>{content.meditation}</p></section>
-        <section className="part do"><h2>Agir aujourd&apos;hui</h2><p>{content.action}</p></section>
+        <h1 className="greeting">Bonjour {user.name}</h1>
+        <Leaf content={content} label="Le verset du jour" />
       </main>
       <Account />
     </div>

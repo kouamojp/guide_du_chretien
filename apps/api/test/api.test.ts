@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
-import { bookNames, type AdminContent, type AdminOverview, type AuthResponse, type SampleResponse, type ScheduleDay, type TodayResponse } from '@gdc/shared';
+import {
+  bookFromSlug, bookNames, bookSlug, markWords, parseReference,
+  type AdminContent, type AdminOverview, type AuthResponse, type BibleChapter, type BibleSearch, type SampleResponse, type ScheduleDay, type TodayResponse,
+} from '@gdc/shared';
 import { createApp } from '../src/app.ts';
 import { drafts } from '../src/content.ts';
 import { localDate } from '../src/dates.ts';
@@ -230,4 +233,43 @@ test('admin : un contenu programmé sort à la date prévue, sans toucher aux jo
   // À 11 h UTC, le 6 mars a commencé à Kiritimati.
   now = new Date('2027-03-05T11:00:00Z');
   assert.equal(await put('2027-03-06', id), 409);
+});
+
+test('Bible : lecture d\'un chapitre, passage au livre voisin et adresses inconnues', async () => {
+  const get = async (path: string) => (await (await call('GET', path)).json()) as BibleChapter;
+  const john = await get('/bible/JOH/3');
+  assert.equal(john.verses.length, 36);
+  assert.match(john.verses[15]!.text, /Dieu a tant aimé le monde/);
+  assert.deepEqual((await get('/bible/JOH/21')).next, { book: 'ACT', chapter: 1 });
+  assert.deepEqual((await get('/bible/JOH/1')).previous, { book: 'LUK', chapter: 24 });
+  assert.equal((await get('/bible/GEN/1')).previous, null);
+  assert.equal((await get('/bible/REV/22')).next, null);
+  for (const path of ['/bible/JOH/22', '/bible/JOH/0', '/bible/XXX/1', '/bible/JOH/abc']) {
+    assert.equal((await call('GET', path)).status, 404, path);
+  }
+  for (const book of Object.keys(bookNames)) assert.equal(bookFromSlug(bookSlug(book)), book);
+});
+
+test('Bible : recherche sans accents, par mots entiers ou par référence', async () => {
+  const search = async (q: string, page = 1) =>
+    (await (await call('GET', `/bible/search?${new URLSearchParams({ q, page: String(page) })}`)).json()) as BibleSearch;
+  const plain = await search('berger manquerai');
+  assert.deepEqual(plain.results.map((r) => [r.book, r.chapter, r.verse]), [['PSA', 23, 1]]);
+  assert.equal((await search('ÉTERNEL')).total, (await search('eternel')).total);
+  assert.ok((await search('cœur')).total > 100);
+  assert.equal((await search('cœur')).total, (await search('coeur')).total);
+  // « roi » ne doit pas trouver « croire ».
+  for (const r of (await search('roi')).results) assert.ok(markWords(r.text, 'roi').some((p) => p.found), r.text);
+  const first = await search('foi');
+  const second = await search('foi', 2);
+  assert.equal(first.results.length, 50);
+  assert.notDeepEqual(first.results[0], second.results[0]);
+  assert.deepEqual((await search('Jean 3:16')).reference, { book: 'JOH', chapter: 3, verse: 16 });
+  assert.equal((await search('Jean 3:99')).reference, null);
+  assert.deepEqual(parseReference('1 cor 13'), { book: '1CO', chapter: 13 });
+  assert.deepEqual(parseReference('psaume 23.4'), { book: 'PSA', chapter: 23, verse: 4 });
+  assert.equal(parseReference('grâce'), null);
+  assert.equal((await search('zzzzz')).total, 0);
+  assert.equal((await call('GET', '/bible/search?q=a')).status, 400);
+  assert.equal((await call('GET', '/bible/search?q=.*%27%3B--')).status, 400);
 });

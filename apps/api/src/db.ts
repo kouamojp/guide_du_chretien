@@ -11,6 +11,12 @@ export interface Db {
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
+// Texte sans accents ni majuscules pour la recherche : même règle que searchWords,
+// sans dépendre de la langue configurée dans PostgreSQL.
+const accents = 'ÀÂÄàâäÇçÉÈÊËéèêëÎÏîïÔÖôöÙÛÜùûü';
+const letters = 'AAAaaaCcEEEEeeeeIIiiOOooUUUuuu';
+const plainText = `lower(replace(replace(translate(text, '${accents}', '${letters}'), 'œ', 'oe'), 'Œ', 'OE'))`;
+
 const schema = [
   `create table if not exists users (
     id uuid primary key default gen_random_uuid(),
@@ -56,6 +62,7 @@ const schema = [
   `alter table users add column if not exists is_admin boolean not null default false`,
   `alter table daily_contents add column if not exists reviewed_by uuid references users(id) on delete set null`,
   `alter table daily_contents add column if not exists reviewed_at timestamptz`,
+  `alter table bible_verses add column if not exists simple text generated always as (${plainText}) stored`,
   // Les brouillons fournis occupent les premiers numéros.
   `create sequence if not exists daily_contents_id_seq start 1000`,
   `alter table daily_contents alter column id set default nextval('daily_contents_id_seq')`,

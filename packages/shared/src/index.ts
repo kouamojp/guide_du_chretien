@@ -11,12 +11,18 @@ export const colors = {
   ivory: '#F5F0E8',
   ivoryDim: '#C8BFA8',
   error: '#F2A3A3',
+  /** Bord des champs. */
+  line: '#6D6470',
+  /** Encres de la page ivoire : titres, texte, texte secondaire. */
+  crimson: '#8B1A2A',
+  ink: '#1E1826',
+  inkDim: '#5A5062',
 } as const;
 
 export const goals = {
   dieu: 'Ma relation avec Dieu',
   paix: 'La paix intérieure',
-  amour: "Trouver l'amour",
+  amour: "Trouver l’amour",
   discipline: 'La discipline',
   etudes: 'Mes études',
   business: 'Mon activité',
@@ -221,6 +227,12 @@ export function createClient({ baseUrl, client, getToken }: ClientOptions) {
     logout: () => request<void>('POST', '/auth/logout'),
     today: () => request<TodayResponse>('GET', '/today'),
     deleteAccount: () => request<void>('DELETE', '/me'),
+    bible: {
+      books: () => request<BibleBook[]>('GET', '/bible'),
+      chapter: (book: string, chapter: number) => request<BibleChapter>('GET', `/bible/${book}/${chapter}`),
+      search: (q: string, page = 1) =>
+        request<BibleSearch>('GET', `/bible/search?${new URLSearchParams({ q, page: String(page) })}`),
+    },
     admin: {
       verse: (book: string, chapter: string, verse: string) =>
         request<{ text: string }>('GET', `/admin/verse?${new URLSearchParams({ book, chapter, verse })}`),
@@ -235,7 +247,70 @@ export function createClient({ baseUrl, client, getToken }: ClientOptions) {
 
 /** « lundi 28 décembre » à partir de AAAA-MM-JJ. */
 export function formatDay(date: string) {
-  return new Intl.DateTimeFormat('fr', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(
-    new Date(`${date}T00:00:00Z`),
-  );
+  return new Intl.DateTimeFormat('fr', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+    .format(new Date(`${date}T00:00:00Z`))
+    .replace(/ 1 /, ' 1er ');
+}
+
+/** Espaces insécables et apostrophes courbes : « ? » ne passe jamais seul à la ligne. */
+export function frenchSpacing(text: string) {
+  return text.replace(/ ([?!:;»])/g, '\u00a0$1').replace(/« /g, '«\u00a0').replace(/'/g, '’');
+}
+
+export interface BibleBook {
+  book: string;
+  chapters: number;
+}
+
+export interface BiblePlace {
+  book: string;
+  chapter: number;
+  verse?: number;
+}
+
+export interface BibleChapter extends BibleBook {
+  chapter: number;
+  verses: { verse: number; text: string }[];
+  previous: BiblePlace | null;
+  next: BiblePlace | null;
+}
+
+export interface BibleSearch {
+  /** Passage reconnu dans la recherche, comme « Jean 3:16 ». */
+  reference: BiblePlace | null;
+  total: number;
+  page: number;
+  pages: number;
+  results: { book: string; chapter: number; verse: number; text: string }[];
+}
+
+/** Sans majuscules ni accents. */
+export const simplify = (text: string) =>
+  text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe');
+
+/** Mots cherchés, simplifiés. Les lettres seules (« l' », « d' ») sont ignorées. */
+export const searchWords = (query: string) =>
+  [...new Set(simplify(query).match(/[a-z0-9]{2,}/g) ?? [])].slice(0, 6);
+
+/** Adresse d'un livre : « 1-corinthiens ». */
+export const bookSlug = (book: string) => simplify(bookNames[book] ?? book).replace(/[^a-z0-9]+/g, '-');
+export const bookFromSlug = (slug: string) => Object.keys(bookNames).find((b) => bookSlug(b) === slug);
+
+/** Reconnaît « Jean 3:16 », « 1 cor 13 » ou « psaume 23.4 ». */
+export function parseReference(query: string): BiblePlace | null {
+  const m = /^\s*([1-3]?)\s*([a-z][a-z ]*?)\.?\s*(\d{1,3})(?:\s*[:.,v]\s*(\d{1,3}))?\s*$/.exec(simplify(query));
+  if (!m) return null;
+  const wanted = (m[1] ? `${m[1]} ` : '') + m[2]!.trim();
+  const names = Object.entries(bookNames).map(([book, name]) => [book, simplify(name)] as const);
+  const found = names.find(([, n]) => n === wanted) ?? (m[2]!.length > 1 ? names.find(([, n]) => n.startsWith(wanted)) : undefined);
+  return found ? { book: found[0], chapter: Number(m[3]), ...(m[4] ? { verse: Number(m[4]) } : {}) } : null;
+}
+
+/** Découpe un texte en morceaux, en repérant les mots trouvés par la recherche. */
+export function markWords(text: string, query: string) {
+  const words = searchWords(query);
+  return text.split(/([\p{L}\p{N}]+)/u).filter(Boolean).map((part) => {
+    const simple = simplify(part);
+    return { part, found: words.some((w) => simple.startsWith(w)) };
+  });
 }

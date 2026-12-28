@@ -24,7 +24,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
       </div>
       <p className="small">{accounts} {accounts > 1 ? 'comptes inscrits' : 'compte inscrit'}</p>
       {published === 0 && (
-        <p className="small notice">Aucun contenu n&apos;est publié. En production, le verset du jour ne s&apos;affichera pas.</p>
+        <p className="small notice">Aucun contenu n’est publié. En production, le verset du jour ne s’affichera pas.</p>
       )}
       <nav className="nav filters" aria-label="Filtrer les contenus">
         {filters.map((f, i) => (

@@ -11,8 +11,8 @@ export default async function Page() {
     <>
       <h1 className="admin-title">Calendrier</h1>
       <p className="intro">
-        Choisissez le contenu d&apos;une date précise, ou laissez l&apos;application prendre celui qui n&apos;a pas été montré depuis
-        le plus longtemps. Un jour déjà commencé quelque part dans le monde n&apos;est plus modifiable.
+        Choisissez le contenu d’une date précise, ou laissez l’application prendre celui qui n’a pas été montré depuis
+        le plus longtemps. Un jour déjà commencé quelque part dans le monde n’est plus modifiable.
       </p>
       <Schedule
         days={days}

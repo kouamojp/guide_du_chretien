@@ -5,6 +5,7 @@ import {
 } from '@gdc/shared';
 import { createLimiter, hashPassword, hashToken, newToken, verifyPassword } from './auth.ts';
 import { adminRoutes } from './admin.ts';
+import { bibleRoutes } from './bible.ts';
 import { localDate } from './dates.ts';
 import type { Db } from './db.ts';
 
@@ -187,7 +188,7 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
     const user = await requireUser(req);
     const date = localDate(now(), user.timezone);
     const c = await contentFor(date);
-    if (!c) throw new ApiError("Le verset du jour n'est pas encore disponible.", 503);
+    if (!c) throw new ApiError("Le verset du jour n’est pas encore disponible.", 503);
     const body: TodayResponse = {
       user,
       content: { date, ...toContent(c) },
@@ -195,6 +196,7 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
     res.json(body);
   });
 
+  app.use('/bible', bibleRoutes(db));
   app.use('/admin', adminRoutes(db, requireUser, now));
 
   app.use((_req, _res, next) => next(new ApiError('Adresse introuvable.', 404)));

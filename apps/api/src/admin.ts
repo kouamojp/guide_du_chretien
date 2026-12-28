@@ -28,7 +28,7 @@ export function adminRoutes(db: Db, requireUser: (req: Request) => Promise<User>
 
   router.use(async (req, _res, next) => {
     const user = await requireUser(req);
-    if (!user.isAdmin) throw new ApiError("Cet espace est réservé à l'administration.", 403);
+    if (!user.isAdmin) throw new ApiError("Cet espace est réservé à l’administration.", 403);
     admins.set(req, user);
     next();
   });
@@ -68,7 +68,7 @@ export function adminRoutes(db: Db, requireUser: (req: Request) => Promise<User>
     if (!parsed.success) throw new ApiError('Vérifiez les champs indiqués.', 400, fieldErrors(parsed.error));
     const c = parsed.data;
     if ((await verseText(c.book, c.chapter, c.verse)) === undefined) {
-      const message = "Ce verset n'existe pas dans la Louis Segond 1910.";
+      const message = "Ce verset n’existe pas dans la Louis Segond 1910.";
       throw new ApiError(message, 400, { verse: message });
     }
     return c;
@@ -129,7 +129,7 @@ export function adminRoutes(db: Db, requireUser: (req: Request) => Promise<User>
     const { book, chapter, verse } = req.query;
     const parsed = contentSchema.pick({ book: true, chapter: true, verse: true }).safeParse({ book, chapter, verse });
     const text = parsed.success ? await verseText(parsed.data.book, parsed.data.chapter, parsed.data.verse) : undefined;
-    if (text === undefined) throw new ApiError("Ce verset n'existe pas dans la Louis Segond 1910.", 404);
+    if (text === undefined) throw new ApiError("Ce verset n’existe pas dans la Louis Segond 1910.", 404);
     res.json({ text });
   });
 

@@ -13,7 +13,7 @@ const devHost = Platform.OS === 'android' && ['localhost', '127.0.0.1'].includes
 const baseUrl = process.env.EXPO_PUBLIC_API_URL || `http://${devHost}:4000`;
 
 let token: string | null = null;
-const api = createClient({ baseUrl, client: 'mobile', getToken: () => token });
+export const api = createClient({ baseUrl, client: 'mobile', getToken: () => token });
 
 function useSessionValue() {
   const [ready, setReady] = useState(false);

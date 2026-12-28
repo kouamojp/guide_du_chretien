@@ -35,10 +35,12 @@ export function Schedule({ days, contents }: {
         const draft = content && !content.reviewed;
         return (
           <li key={date} className="row">
-            <label className="row-main" htmlFor={`jour-${date}`}><strong>{formatDay(date)}</strong></label>
+            {locked
+              ? <span className="row-main"><strong>{formatDay(date)}</strong></span>
+              : <label className="row-main" htmlFor={`jour-${date}`}><strong>{formatDay(date)}</strong></label>}
             <div className="field day-choice">
               {locked ? (
-                <p id={`jour-${date}`} className="small">
+                <p className="small">
                   {content ? `${content.reference}, ${content.theme.toLowerCase()}` : 'Choisi à la première visite'} (non modifiable)
                 </p>
               ) : (

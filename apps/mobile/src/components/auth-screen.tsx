@@ -86,7 +86,7 @@ export function AuthScreen({ mode }: { mode: 'register' | 'login' }) {
                 >
                   <View style={[styles.box, consent && styles.boxChecked]}>{consent && <Text style={styles.tick}>✓</Text>}</View>
                   <Small style={{ flex: 1 }}>
-                    J&apos;accepte que mon nom, mon e-mail et mon objectif soient enregistrés pour utiliser l&apos;application. Je peux
+                    J’accepte que mon nom, mon e-mail et mon objectif soient enregistrés pour utiliser l’application. Je peux
                     supprimer mon compte à tout moment.
                   </Small>
                 </Pressable>
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
   content: { padding: 20, paddingBottom: 48, gap: 18 },
   brand: { fontFamily: fonts.title, fontSize: 15, color: colors.gold, marginBottom: 12 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { minHeight: 46, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 6, borderWidth: 1, borderColor: '#6d6470', backgroundColor: colors.surface },
+  choice: { minHeight: 46, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 6, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   chosen: { backgroundColor: colors.gold, borderColor: colors.gold },
   choiceText: { fontFamily: fonts.ui, fontSize: 15, color: colors.ivory },
   consent: { flexDirection: 'row', gap: 12, minHeight: 48 },

@@ -1,6 +1,5 @@
 import { Cinzel_600SemiBold } from '@expo-google-fonts/cinzel/600SemiBold';
 import { CormorantGaramond_500Medium } from '@expo-google-fonts/cormorant-garamond/500Medium';
-import { CormorantGaramond_500Medium_Italic } from '@expo-google-fonts/cormorant-garamond/500Medium_Italic';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { useFonts } from 'expo-font';
@@ -25,7 +24,7 @@ export default function Layout() {
 function Screens() {
   const { ready, signedIn } = useSession();
   const [loaded, fontError] = useFonts({
-    Cinzel_600SemiBold, CormorantGaramond_500Medium, CormorantGaramond_500Medium_Italic, Inter_400Regular, Inter_600SemiBold,
+    Cinzel_600SemiBold, CormorantGaramond_500Medium, Inter_400Regular, Inter_600SemiBold,
   });
   // Une police absente ne doit pas bloquer l'application.
   const show = ready && (loaded || !!fontError);
@@ -39,6 +38,9 @@ function Screens() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.night } }}>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="bible/index" />
+        <Stack.Screen name="bible/[book]/index" />
+        <Stack.Screen name="bible/[book]/[chapter]" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="inscription" />

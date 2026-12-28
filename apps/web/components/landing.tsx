@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { themes, type SampleResponse } from '@gdc/shared';
+import { Leaf } from '@/components/leaf';
+import { SiteHeader } from '@/components/site-header';
 
 /** Sans contenu publié, la page montre le verset seul et explique ce qui l'accompagne. */
 const fallback: NonNullable<SampleResponse['content']> = {
@@ -37,12 +39,10 @@ function Actions() {
 
 export async function Landing() {
   const sample = await getSample();
-  const content = sample.content ?? fallback;
-  const [, chapter, verse] = /(\d+):(\d+)$/.exec(content.verse.reference) ?? [];
 
   return (
     <div className="page landing">
-      <header className="bar"><span className="brand">Le Guide du Chrétien</span></header>
+      <SiteHeader />
       <main>
         <div className="opening">
           <div className="invite">
@@ -53,21 +53,7 @@ export async function Landing() {
             <Actions />
           </div>
 
-          <article className="leaf" aria-label="Exemple d'une journée">
-            <blockquote>
-              <p>
-                <span className="chapter" aria-hidden="true">{chapter}</span>
-                <sup aria-hidden="true">{verse}</sup>
-                {content.verse.text}
-              </p>
-              <footer>{content.verse.reference}, {content.verse.version}</footer>
-            </blockquote>
-            <h2>Comprendre</h2><p>{content.explanation}</p>
-            <h2>Prier</h2><p>{content.prayer}</p>
-            <h2>Méditer</h2><p>{content.meditation}</p>
-            <h2>Agir aujourd&apos;hui</h2><p>{content.action}</p>
-            {!content.reviewed && <p className="leaf-note">Commentaire provisoire, en attente de relecture.</p>}
-          </article>
+          <Leaf content={sample.content ?? fallback} label="Exemple d’une journée" />
         </div>
 
         <section className="themes">
@@ -78,22 +64,22 @@ export async function Landing() {
               return <li key={theme} className={open ? 'open' : undefined}>{theme}{open && <span> disponible</span>}</li>;
             })}
           </ul>
-          <p className="intro">Les autres thèmes ouvriront à mesure que leurs textes seront écrits, puis relus.</p>
+          <p className="intro">Les autres thèmes ouvriront à mesure que leurs textes seront écrits. Chaque commentaire est relu avant d’être publié.</p>
         </section>
 
         <section className="promises">
           <div>
-            <h2>Un texte biblique fidèle</h2>
-            <p>Les versets viennent de la Bible Louis Segond 1910. Les commentaires sont relus avant d&apos;être publiés.</p>
+            <h2>Toute la Bible à lire</h2>
+            <p>Les 66 livres de la Louis Segond 1910, avec la recherche, même sans compte. <Link href="/bible">Ouvrir la Bible</Link></p>
           </div>
           <div>
             <h2>Bientôt</h2>
-            <p>Un rappel chaque matin, vos versets favoris et la Bible entière à lire dans l&apos;application.</p>
+            <p>Un rappel chaque matin, vos versets favoris et la lecture sans connexion.</p>
           </div>
         </section>
 
         <section className="closing">
-          <h2>Commencez par le verset d&apos;aujourd&apos;hui</h2>
+          <h2>Commencez par le verset d’aujourd’hui</h2>
           <Actions />
         </section>
       </main>

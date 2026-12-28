@@ -27,6 +27,7 @@ export function AuthForm({ mode }: { mode: 'register' | 'login' }) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,15 +62,20 @@ export function AuthForm({ mode }: { mode: 'register' | 'login' }) {
     <div className="page narrow">
       <header className="bar"><Link className="brand" href="/">Le Guide du Chrétien</Link></header>
       <main>
-        <h1 style={{ marginTop: '2rem' }}>{registering ? 'Créer mon compte' : 'Se connecter'}</h1>
+        <h1 className="form-title">{registering ? 'Créer mon compte' : 'Se connecter'}</h1>
         <form onSubmit={submit} method="post" noValidate>
           {registering && <Field label="Prénom ou nom" name="name" autoComplete="name" error={errors.name} />}
           <Field label="Adresse e-mail" name="email" type="email" autoComplete="email" error={errors.email} />
-          <Field
-            label="Mot de passe" name="password" type="password" error={errors.password}
-            autoComplete={registering ? 'new-password' : 'current-password'}
-            hint={registering ? '8 caractères minimum.' : undefined}
-          />
+          <div className="password">
+            <Field
+              label="Mot de passe" name="password" type={shown ? 'text' : 'password'} error={errors.password}
+              autoComplete={registering ? 'new-password' : 'current-password'} autoCapitalize="none" spellCheck={false}
+              hint={registering ? '8 caractères minimum.' : undefined}
+            />
+            <button type="button" className="link" aria-controls="password" onClick={() => setShown(!shown)}>
+              {shown ? 'Masquer' : 'Afficher'}<span className="sr-only"> le mot de passe</span>
+            </button>
+          </div>
           {registering && (
             <>
               <div className="field">
@@ -84,7 +90,7 @@ export function AuthForm({ mode }: { mode: 'register' | 'login' }) {
                 <label className="check small">
                   <input type="checkbox" name="consent" aria-invalid={!!errors.consent} aria-describedby={errors.consent ? 'consent-note' : undefined} />
                   <span>
-                    J&apos;accepte que mon nom, mon e-mail et mon objectif soient enregistrés pour utiliser l&apos;application.
+                    J’accepte que mon nom, mon e-mail et mon objectif soient enregistrés pour utiliser l’application.
                     Je peux supprimer mon compte à tout moment.
                   </span>
                 </label>

@@ -1,11 +1,10 @@
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps } from 'react-native';
 import { colors } from '@gdc/shared';
 
 export const fonts = {
   title: 'Cinzel_600SemiBold',
   body: 'CormorantGaramond_500Medium',
-  verse: 'CormorantGaramond_500Medium_Italic',
   ui: 'Inter_400Regular',
   uiStrong: 'Inter_600SemiBold',
 };
@@ -29,26 +28,38 @@ export function Button({ children, busy = false, onPress }: { children: string; 
   );
 }
 
-export function LinkButton({ children, onPress }: { children: string; onPress: () => void }) {
+export function LinkButton({ children, onPress, color }: { children: string; onPress: () => void; color?: string }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.link}>
-      <Text style={styles.linkText}>{children}</Text>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.link, pressed && styles.linkPressed]}>
+      <Text style={[styles.linkText, !!color && { color }]}>{children}</Text>
     </Pressable>
   );
 }
 
-export function Field({ label, error, hint, ...input }: { label: string; error?: string; hint?: string } & TextInputProps) {
+export function Field({ label, error, hint, secureTextEntry, ...input }: { label: string; error?: string; hint?: string } & TextInputProps) {
+  const [shown, setShown] = useState(false);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        accessibilityHint={error ?? hint}
-        placeholderTextColor={colors.ivoryDim}
-        selectionColor={colors.gold}
-        {...input}
-        style={[styles.input, !!error && styles.inputError]}
-      />
+      <View>
+        <TextInput
+          accessibilityLabel={label}
+          accessibilityHint={error ?? hint}
+          placeholderTextColor={colors.ivoryDim}
+          selectionColor={colors.gold}
+          {...input}
+          secureTextEntry={secureTextEntry && !shown}
+          style={[styles.input, secureTextEntry && { paddingRight: 100 }, !!error && styles.inputError]}
+        />
+        {secureTextEntry && (
+          <Pressable
+            accessibilityRole="button" accessibilityLabel={shown ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+            onPress={() => setShown(!shown)} style={({ pressed }) => [styles.reveal, pressed && styles.linkPressed]}
+          >
+            <Text style={styles.linkText}>{shown ? 'Masquer' : 'Afficher'}</Text>
+          </Pressable>
+        )}
+      </View>
       <Note error={error} hint={hint} />
     </View>
   );
@@ -67,12 +78,14 @@ export const styles = StyleSheet.create({
   button: { minHeight: 50, borderRadius: 6, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
   pressed: { backgroundColor: colors.goldLight },
   buttonText: { fontFamily: fonts.uiStrong, fontSize: 16, color: colors.night },
+  linkPressed: { opacity: 0.6 },
+  reveal: { position: 'absolute', right: 4, top: 0, minHeight: 50, paddingHorizontal: 12, justifyContent: 'center' },
   link: { minHeight: 48, justifyContent: 'center' },
   linkText: { fontFamily: fonts.ui, fontSize: 15, color: colors.goldLight, textDecorationLine: 'underline' },
   field: { gap: 6 },
   label: { fontFamily: fonts.uiStrong, fontSize: 15, color: colors.ivory },
   input: {
-    minHeight: 50, paddingHorizontal: 14, borderRadius: 6, borderWidth: 1, borderColor: '#6d6470',
+    minHeight: 50, paddingHorizontal: 14, borderRadius: 6, borderWidth: 1, borderColor: colors.line,
     backgroundColor: colors.surface, color: colors.ivory, fontFamily: fonts.ui, fontSize: 16,
   },
   inputError: { borderColor: colors.error },
