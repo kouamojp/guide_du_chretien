@@ -74,6 +74,38 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
     throw new ApiError('Connectez-vous pour continuer.', 401);
   }
 
+  /** En production, seuls les contenus relus sont servis. */
+  async function contentFor(date: string) {
+    const find = async () => (await db.query<{
+      theme: string; book: string; chapter: number; verse: number; text: string;
+      explanation: string; prayer: string; meditation: string; action: string; reviewed: boolean;
+    }>(
+      `select c.*, v.text from daily_schedule s
+       join daily_contents c on c.id = s.content_id
+       join bible_verses v using (book, chapter, verse)
+       where s.date = $1::date and (c.reviewed or not $2::boolean)`,
+      [date, production],
+    )).rows[0];
+    const found = await find();
+    if (found) return found;
+    // Première demande pour cette date : on retient le contenu jamais montré, sinon le plus ancien.
+    // Un choix existant n'est remplacé que si son contenu n'est plus publiable.
+    await db.query(
+      `insert into daily_schedule (date, content_id)
+       select $1::date, c.id from daily_contents c
+       where c.reviewed or not $2::boolean
+       order by (select max(s.date) from daily_schedule s where s.content_id = c.id) nulls first, c.id
+       limit 1
+       on conflict (date) do update set content_id = excluded.content_id
+       where not exists (
+         select 1 from daily_contents c
+         where c.id = daily_schedule.content_id and (c.reviewed or not $2::boolean)
+       )`,
+      [date, production],
+    );
+    return find();
+  }
+
   app.get('/health', async (_req, res) => {
     await db.query('select 1');
     res.json({ ok: true });
@@ -127,17 +159,7 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
   app.get('/today', async (req, res) => {
     const user = await requireUser(req);
     const date = localDate(now(), user.timezone);
-    const day = Date.parse(`${date}T00:00:00Z`) / 86_400_000;
-    // En production, seuls les contenus relus sont servis.
-    const { rows } = await db.query<{
-      theme: string; book: string; chapter: number; verse: number; text: string;
-      explanation: string; prayer: string; meditation: string; action: string; reviewed: boolean;
-    }>(
-      `select c.*, v.text from daily_contents c join bible_verses v using (book, chapter, verse)
-       where c.reviewed or not $1::boolean order by c.id`,
-      [production],
-    );
-    const c = rows[day % rows.length];
+    const c = await contentFor(date);
     if (!c) throw new ApiError("Le verset du jour n'est pas encore disponible.", 503);
     const body: TodayResponse = {
       user,

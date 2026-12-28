@@ -124,3 +124,24 @@ test('en production, un contenu non relu ne sort pas', async () => {
   const res = await call('GET', '/today', undefined, bearer(token), prod);
   assert.equal(((await res.json()) as TodayResponse).content.verse.reference, 'Hébreux 11:1');
 });
+
+test('valider ou retirer des contenus ne change pas le verset en cours de journée', async () => {
+  const token = await signUp('stable@example.com');
+  const at = async (iso: string) => {
+    now = new Date(iso);
+    const res = await call('GET', '/today', undefined, bearer(token), prod);
+    assert.equal(res.status, 200);
+    return ((await res.json()) as TodayResponse).content.verse.reference;
+  };
+  await db.query('update daily_contents set reviewed = (id in (2, 4))');
+  const morning = await at('2027-01-10T08:00:00Z');
+  await db.query('update daily_contents set reviewed = true');
+  assert.equal(await at('2027-01-10T18:00:00Z'), morning);
+  const tomorrow = await at('2027-01-11T08:00:00Z');
+  assert.notEqual(tomorrow, morning);
+  assert.equal(await at('2027-01-10T18:00:00Z'), morning);
+
+  // Seule exception : le contenu du jour est lui-même retiré.
+  await db.query("update daily_contents set reviewed = false where id = (select content_id from daily_schedule where date = '2027-01-10')");
+  assert.notEqual(await at('2027-01-10T19:00:00Z'), morning);
+});

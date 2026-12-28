@@ -48,6 +48,11 @@ const schema = [
     reviewed boolean not null default false,
     foreign key (book, chapter, verse) references bible_verses(book, chapter, verse)
   )`,
+  // Contenu attribué à chaque date : une fois choisi, il ne change plus de la journée.
+  `create table if not exists daily_schedule (
+    date date primary key,
+    content_id int not null references daily_contents(id) on delete cascade
+  )`,
 ];
 
 /** memory: true sert aux tests. */
