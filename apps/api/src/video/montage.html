@@ -1,0 +1,173 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Cinzel; src: url(/font/title) }
+  @font-face { font-family: Cormorant; src: url(/font/body) }
+  @font-face { font-family: Inter; src: url(/font/ui) }
+  body { margin: 0; background: #000 }
+</style>
+<canvas width="720" height="1280"></canvas>
+<script type="module">
+import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output } from '/mediabunny.mjs';
+const W = 720, H = 1280, FPS = 30, FADE = 0.5, LEAD = 0.35;
+const gold = '#E8C97A', ivory = '#F5F0E8', ink = '#1E1826', crimson = '#8B1A2A', night = '#0A0608';
+const canvas = document.querySelector('canvas'), x = canvas.getContext('2d');
+
+function lines(text, font, width) {
+  x.font = font;
+  const out = [''];
+  for (const word of text.split(' ')) {
+    const next = out.at(-1) ? `${out.at(-1)} ${word}` : word;
+    if (x.measureText(next).width > width && out.at(-1)) out.push(word); else out[out.length - 1] = next;
+  }
+  return out;
+}
+
+/** Même nombre de lignes, mais de longueurs proches : pas de mot seul à la fin. */
+function balanced(text, font, width) {
+  const count = lines(text, font, width).length;
+  let w = width;
+  while (w > 120 && lines(text, font, w - 10).length === count) w -= 10;
+  return lines(text, font, w);
+}
+
+/** Morceaux de sous-titre : coupés à la ponctuation, sinon entre deux mots, jamais dans un mot. */
+function chunks(text, max = 44) {
+  const out = [];
+  // « ? », « ! » et « : » restent avec le mot qui précède.
+  for (const part of text.replace(/ ([?!:;])/g, '\u00a0$1').match(/[^.,?!:]+[.,?!:]*\s*/g)) {
+    const count = Math.ceil(part.trim().length / max);
+    const words = part.trim().split(' ');
+    const size = part.trim().length / count;
+    let current = '';
+    for (const word of words) {
+      if (current && `${current} ${word}`.length > size + 4) { out.push(current); current = word; }
+      else current = current ? `${current} ${word}` : word;
+    }
+    out.push(current);
+  }
+  // Un fragment très court rejoint le suivant.
+  return out.reduce((all, c) => {
+    if (all.length && (all.at(-1).length < 14 || c.length < 10) && all.at(-1).length + c.length < max + 8) all[all.length - 1] += ` ${c}`;
+    else all.push(c);
+    return all;
+  }, []);
+}
+
+function cover(media, w, h, zoom) {
+  const s = Math.max(W / w, H / h) * zoom;
+  x.drawImage(media, (W - w * s) / 2, (H - h * s) / 2, w * s, h * s);
+}
+
+function placeholder(scene, zoom) {
+  const g = x.createRadialGradient(W / 2, 200, 40, W / 2, 500, 1000 * zoom);
+  g.addColorStop(0, '#C9A84C'); g.addColorStop(0.35, '#5b3a52'); g.addColorStop(1, night);
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.textAlign = 'center'; x.fillStyle = ivory;
+  x.font = '22px Inter'; x.fillText(scene.clip ? 'Plan animé provisoire' : 'Image provisoire', W / 2, 330);
+  lines(scene.image, '20px Inter', 560).forEach((l, i) => x.fillText(l, W / 2, 372 + i * 28));
+}
+
+function leaf(verse, t) {
+  x.save();
+  x.globalAlpha *= Math.min(1, Math.max(0, t / 0.6));
+  x.fillStyle = 'rgba(10,6,8,0.45)'; x.fillRect(0, 0, W, H);
+  const font = '54px Cormorant', left = 104, width = W - 208, step = 68;
+  const text = lines(verse.text, font, width);
+  const h = 60 + 130 + 30 + text.length * step + 74, top = (H - h) / 2 - 40;
+  x.fillStyle = ivory; x.fillRect(56, top, W - 112, h);
+  x.textAlign = 'left'; x.fillStyle = crimson;
+  x.font = '120px Cinzel'; x.fillText(verse.chapter, left - 4, top + 150);
+  const after = x.measureText(String(verse.chapter)).width;
+  x.font = '26px Inter'; x.fillText(verse.name, left + after + 18, top + 104);
+  x.fillStyle = '#5A5062'; x.font = '22px Inter'; x.fillText('Louis Segond 1910', left + after + 18, top + 142);
+  x.fillStyle = ink; x.font = font;
+  text.forEach((l, i) => x.fillText(l, left, top + 250 + i * step));
+  x.restore();
+}
+
+function subtitle(text) {
+  const font = '34px Inter', rows = balanced(text, font, 540), step = 50;
+  x.font = font; x.textAlign = 'center';
+  const w = Math.max(...rows.map((r) => x.measureText(r).width)) + 48, h = rows.length * step + 24, top = 960 - h / 2;
+  x.fillStyle = ivory; x.fillRect((W - w) / 2, top, w, h);
+  x.fillStyle = ink; rows.forEach((r, i) => x.fillText(r, W / 2, top + 47 + i * step));
+}
+
+function paint(scene, t) {
+  const p = Math.min(1, t / scene.length), zoom = scene.index % 2 ? 1.1 - 0.08 * p : 1.02 + 0.08 * p;
+  if (scene.frame) cover(scene.frame, scene.frame.width, scene.frame.height, 1);
+  else if (scene.picture) cover(scene.picture, scene.picture.width, scene.picture.height, zoom);
+  else placeholder(scene, zoom);
+  if (scene.brand) {
+    const g = x.createLinearGradient(0, 100, 0, 520);
+    g.addColorStop(0, 'rgba(10,6,8,0)'); g.addColorStop(0.5, 'rgba(10,6,8,0.55)'); g.addColorStop(1, 'rgba(10,6,8,0)');
+    if (scene.picture) { x.fillStyle = g; x.fillRect(0, 100, W, 420); }
+    x.fillStyle = gold; x.textAlign = 'center'; x.font = '44px Cinzel'; x.fillText('Le Guide du Chrétien', W / 2, 250);
+  }
+  if (scene.last) { x.fillStyle = ivory; x.textAlign = 'center'; x.font = '20px Inter'; x.fillText('Images créées par IA', W / 2, 1210); }
+  if (scene.verse) leaf(scene.verse, t);
+  else {
+    const spoken = t - LEAD, now = scene.titles.find((c) => spoken >= c.from && spoken < c.to);
+    if (now) subtitle(now.text);
+  }
+}
+
+window.render = async () => {
+  const { scenes } = await (await fetch('/plan.json')).json();
+  await Promise.all(['44px Cinzel', '54px Cormorant', '34px Inter'].map((f) => document.fonts.load(f)));
+  const decoder = new OfflineAudioContext(1, 1, 48000);
+  let at = 0;
+  for (const [index, s] of scenes.entries()) {
+    s.index = index; s.last = index === scenes.length - 1;
+    s.sound = await decoder.decodeAudioData(await (await fetch(s.voice)).arrayBuffer());
+    s.length = s.sound.duration + LEAD + (s.last ? 2 : s.verse ? 1.4 : 0.75);
+    s.start = at; at += s.length - (s.last ? 0 : FADE);
+    if (s.clipFile) {
+      const input = new Input({ source: new BlobSource(await (await fetch(s.clipFile)).blob()), formats: ALL_FORMATS });
+      const track = await input.getPrimaryVideoTrack();
+      if (!track) throw new Error(`Plan ${index + 1} illisible.`);
+      s.sink = new CanvasSink(track, { poolSize: 2 });
+    } else if (s.imageFile) s.picture = await createImageBitmap(await (await fetch(s.imageFile)).blob());
+    if (!s.verse) {
+      // Pas d'horodatage fourni par la voix : durée proportionnelle au texte, avec une pause aux points.
+      const parts = chunks(s.text), weight = (c) => c.length + (/[.?!:]$/.test(c) ? 7 : 2);
+      const total = parts.reduce((n, c) => n + weight(c), 0); let done = 0;
+      s.titles = parts.map((text) => { const from = done / total * s.sound.duration; done += weight(text); return { text, from, to: done / total * s.sound.duration }; });
+    }
+  }
+  const mix = new OfflineAudioContext(2, Math.ceil(at * 48000), 48000);
+  for (const s of scenes) {
+    const node = mix.createBufferSource(); node.buffer = s.sound; node.connect(mix.destination); node.start(s.start + LEAD);
+  }
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
+  const picture = new CanvasSource(canvas, { codec: 'avc', bitrate: 5_000_000, keyFrameInterval: 2 });
+  const voice = new AudioBufferSource({ codec: 'aac', bitrate: 160_000 });
+  output.addVideoTrack(picture, { frameRate: FPS });
+  output.addAudioTrack(voice);
+  await output.start();
+  await voice.add(await mix.startRendering());
+  voice.close();
+  // Image par image, sans dépendre de la vitesse de la machine.
+  const frames = Math.floor(at * FPS);
+  for (let i = 0; i < frames; i++) {
+    const t = i / FPS;
+    x.globalAlpha = 1; x.fillStyle = night; x.fillRect(0, 0, W, H);
+    for (const s of scenes) {
+      const local = t - s.start;
+      if (local < 0 || local > s.length) continue;
+      // Un plan plus court que la scène reste sur sa dernière image.
+      if (s.sink) s.frame = (await s.sink.getCanvas(local))?.canvas ?? s.frame;
+      x.globalAlpha = s.index === 0 ? 1 : Math.min(1, local / FADE);
+      paint(s, local);
+    }
+    // Fondu au noir final.
+    x.globalAlpha = Math.max(0, Math.min(1, (t - at + 0.7) / 0.7)); x.fillStyle = night; x.fillRect(0, 0, W, H);
+    await picture.add(t, 1 / FPS);
+  }
+  picture.close();
+  await output.finalize();
+  await fetch('/result', { method: 'POST', body: output.target.buffer });
+  return { duree: at, images: frames, soustitres: scenes.flatMap((s) => s.titles?.map((c) => c.text) ?? []) };
+};
+</script>
