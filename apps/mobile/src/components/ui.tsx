@@ -1,0 +1,79 @@
+import { type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps } from 'react-native';
+import { colors } from '@gdc/shared';
+
+export const fonts = {
+  title: 'Cinzel_600SemiBold',
+  body: 'CormorantGaramond_500Medium',
+  verse: 'CormorantGaramond_500Medium_Italic',
+  ui: 'Inter_400Regular',
+  uiStrong: 'Inter_600SemiBold',
+};
+
+export const Title = (props: TextProps) => <Text accessibilityRole="header" {...props} style={[styles.title, props.style]} />;
+export const Body = (props: TextProps) => <Text {...props} style={[styles.body, props.style]} />;
+export const Small = (props: TextProps) => <Text {...props} style={[styles.small, props.style]} />;
+export const ErrorText = (props: TextProps) => <Text accessibilityLiveRegion="polite" {...props} style={[styles.small, styles.error]} />;
+
+export function Button({ children, busy = false, onPress }: { children: string; busy?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ busy, disabled: busy }}
+      disabled={busy}
+      onPress={onPress}
+      style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+    >
+      {busy ? <ActivityIndicator color={colors.night} /> : <Text style={styles.buttonText}>{children}</Text>}
+    </Pressable>
+  );
+}
+
+export function LinkButton({ children, onPress }: { children: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.link}>
+      <Text style={styles.linkText}>{children}</Text>
+    </Pressable>
+  );
+}
+
+export function Field({ label, error, hint, ...input }: { label: string; error?: string; hint?: string } & TextInputProps) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        accessibilityHint={error ?? hint}
+        placeholderTextColor={colors.ivoryDim}
+        selectionColor={colors.gold}
+        {...input}
+        style={[styles.input, !!error && styles.inputError]}
+      />
+      <Note error={error} hint={hint} />
+    </View>
+  );
+}
+
+export function Note({ error, hint }: { error?: string; hint?: string }): ReactNode {
+  if (error) return <ErrorText>{error}</ErrorText>;
+  return hint ? <Small>{hint}</Small> : null;
+}
+
+export const styles = StyleSheet.create({
+  title: { fontFamily: fonts.title, fontSize: 28, lineHeight: 38, color: colors.ivory },
+  body: { fontFamily: fonts.body, fontSize: 21, lineHeight: 32, color: colors.ivory },
+  small: { fontFamily: fonts.ui, fontSize: 14, lineHeight: 21, color: colors.ivoryDim },
+  error: { color: colors.error },
+  button: { minHeight: 50, borderRadius: 6, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
+  pressed: { backgroundColor: colors.goldLight },
+  buttonText: { fontFamily: fonts.uiStrong, fontSize: 16, color: colors.night },
+  link: { minHeight: 48, justifyContent: 'center' },
+  linkText: { fontFamily: fonts.ui, fontSize: 15, color: colors.goldLight, textDecorationLine: 'underline' },
+  field: { gap: 6 },
+  label: { fontFamily: fonts.uiStrong, fontSize: 15, color: colors.ivory },
+  input: {
+    minHeight: 50, paddingHorizontal: 14, borderRadius: 6, borderWidth: 1, borderColor: '#6d6470',
+    backgroundColor: colors.surface, color: colors.ivory, fontFamily: fonts.ui, fontSize: 16,
+  },
+  inputError: { borderColor: colors.error },
+});

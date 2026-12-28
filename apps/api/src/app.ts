@@ -1,0 +1,177 @@
+import express, { type NextFunction, type Request, type Response } from 'express';
+import {
+  ApiError, fieldErrors, loginSchema, registerSchema,
+  type AuthResponse, type TodayResponse, type User,
+} from '@gdc/shared';
+import { createLimiter, hashPassword, hashToken, newToken, verifyPassword } from './auth.ts';
+import { bookNames } from './content.ts';
+import type { Db } from './db.ts';
+
+const COOKIE = 'gdc_session';
+const SESSION_DAYS = 30;
+const USER_COLUMNS = 'users.id, users.name, users.email, users.goal, users.timezone';
+
+interface Options {
+  production?: boolean;
+  now?: () => Date;
+}
+
+export function localDate(now: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)!.value;
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+function readToken(req: Request) {
+  const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+  if (bearer) return bearer;
+  const cookies = (req.headers.cookie ?? '').split(';').map((c) => c.trim());
+  return cookies.find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+}
+
+export function createApp(db: Db, { production = false, now = () => new Date() }: Options = {}) {
+  const app = express();
+  app.disable('x-powered-by');
+  // Next.js relaie les appels du web depuis la même machine.
+  app.set('trust proxy', 'loopback');
+  app.use(express.json({ limit: '16kb' }));
+  app.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: production, path: '/' } as const;
+  const loginLimit = createLimiter(10, 15 * 60_000);
+  const registerLimit = createLimiter(20, 60 * 60_000);
+  const tooMany = () => new ApiError('Trop de tentatives. Réessayez dans quelques minutes.', 429);
+
+  async function openSession(req: Request, res: Response, user: User, status: number) {
+    const token = newToken();
+    await db.query('delete from sessions where expires_at < now()');
+    await db.query(
+      `insert into sessions (token_hash, user_id, expires_at) values ($1, $2, now() + interval '${SESSION_DAYS} days')`,
+      [hashToken(token), user.id],
+    );
+    const body: AuthResponse = { user };
+    if (req.get('X-Client') === 'web') {
+      res.cookie(COOKIE, token, { ...cookieOptions, maxAge: SESSION_DAYS * 86_400_000 });
+    } else {
+      body.token = token;
+    }
+    res.status(status).json(body);
+  }
+
+  async function requireUser(req: Request): Promise<User> {
+    const token = readToken(req);
+    if (token) {
+      const { rows } = await db.query<User>(
+        `select ${USER_COLUMNS} from sessions join users on users.id = sessions.user_id
+         where token_hash = $1 and expires_at > now()`,
+        [hashToken(token)],
+      );
+      if (rows[0]) return rows[0];
+    }
+    throw new ApiError('Connectez-vous pour continuer.', 401);
+  }
+
+  app.get('/health', async (_req, res) => {
+    await db.query('select 1');
+    res.json({ ok: true });
+  });
+
+  app.post('/auth/register', async (req, res) => {
+    const parsed = registerSchema.safeParse(req.body);
+    if (!parsed.success) throw new ApiError('Vérifiez les champs indiqués.', 400, fieldErrors(parsed.error));
+    if (!registerLimit(req.ip ?? '')) throw tooMany();
+    const { email, password, name, goal, timezone } = parsed.data;
+    const { rows } = await db.query<User>(
+      `insert into users (email, password_hash, name, goal, timezone) values ($1, $2, $3, $4, $5)
+       on conflict (email) do nothing returning ${USER_COLUMNS}`,
+      [email, await hashPassword(password), name, goal, timezone],
+    );
+    if (!rows[0]) {
+      const message = 'Un compte existe déjà avec cette adresse. Connectez-vous.';
+      throw new ApiError(message, 409, { email: message });
+    }
+    await openSession(req, res, rows[0], 201);
+  });
+
+  app.post('/auth/login', async (req, res) => {
+    const parsed = loginSchema.safeParse(req.body);
+    if (!parsed.success) throw new ApiError('Vérifiez les champs indiqués.', 400, fieldErrors(parsed.error));
+    const { email, password } = parsed.data;
+    if (!loginLimit(`${req.ip} ${email}`)) throw tooMany();
+    const { rows } = await db.query<User & { password_hash: string }>(
+      `select ${USER_COLUMNS}, password_hash from users where email = $1`,
+      [email],
+    );
+    if (!(await verifyPassword(password, rows[0]?.password_hash))) {
+      throw new ApiError('E-mail ou mot de passe incorrect.', 401);
+    }
+    const { password_hash: _, ...user } = rows[0]!;
+    await openSession(req, res, user, 200);
+  });
+
+  app.post('/auth/logout', async (req, res) => {
+    const token = readToken(req);
+    if (token) await db.query('delete from sessions where token_hash = $1', [hashToken(token)]);
+    res.clearCookie(COOKIE, cookieOptions).status(204).end();
+  });
+
+  app.delete('/me', async (req, res) => {
+    const user = await requireUser(req);
+    await db.query('delete from users where id = $1', [user.id]);
+    res.clearCookie(COOKIE, cookieOptions).status(204).end();
+  });
+
+  app.get('/today', async (req, res) => {
+    const user = await requireUser(req);
+    const date = localDate(now(), user.timezone);
+    const day = Date.parse(`${date}T00:00:00Z`) / 86_400_000;
+    // En production, seuls les contenus relus sont servis.
+    const { rows } = await db.query<{
+      theme: string; book: string; chapter: number; verse: number; text: string;
+      explanation: string; prayer: string; meditation: string; action: string; reviewed: boolean;
+    }>(
+      `select c.*, v.text from daily_contents c join bible_verses v using (book, chapter, verse)
+       where c.reviewed or not $1::boolean order by c.id`,
+      [production],
+    );
+    const c = rows[day % rows.length];
+    if (!c) throw new ApiError("Le verset du jour n'est pas encore disponible.", 503);
+    const body: TodayResponse = {
+      user,
+      content: {
+        date,
+        theme: c.theme,
+        verse: {
+          reference: `${bookNames[c.book] ?? c.book} ${c.chapter}:${c.verse}`,
+          text: c.text,
+          version: 'Louis Segond 1910',
+        },
+        explanation: c.explanation,
+        prayer: c.prayer,
+        meditation: c.meditation,
+        action: c.action,
+        reviewed: c.reviewed,
+      },
+    };
+    res.json(body);
+  });
+
+  app.use((_req, _res, next) => next(new ApiError('Adresse introuvable.', 404)));
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof ApiError) {
+      res.status(err.status).json({ error: err.message, fields: err.fields });
+      return;
+    }
+    const status = (err as { status?: number }).status;
+    if (status && status >= 400 && status < 500) {
+      res.status(status).json({ error: 'Requête invalide.' });
+      return;
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Une erreur est survenue. Réessayez.' });
+  });
+  return app;
+}
