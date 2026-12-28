@@ -141,6 +141,14 @@ export interface DailyContent {
   reviewed: boolean;
 }
 
+/** Aperçu public pour la page d'accueil. */
+export interface SampleResponse {
+  /** null tant qu'aucun contenu n'est publié. */
+  content: Omit<DailyContent, 'date'> | null;
+  /** Thèmes qui ont déjà au moins un contenu. */
+  themes: string[];
+}
+
 export interface TodayResponse {
   user: User;
   content: DailyContent;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
-import { bookNames, type AdminContent, type AdminOverview, type AuthResponse, type ScheduleDay, type TodayResponse } from '@gdc/shared';
+import { bookNames, type AdminContent, type AdminOverview, type AuthResponse, type SampleResponse, type ScheduleDay, type TodayResponse } from '@gdc/shared';
 import { createApp } from '../src/app.ts';
 import { drafts } from '../src/content.ts';
 import { localDate } from '../src/dates.ts';
@@ -121,11 +121,16 @@ test('la suppression du compte efface aussi les sessions', async () => {
 });
 
 test('en production, un contenu non relu ne sort pas', async () => {
+  const sample = async (root: string) => (await (await call('GET', '/sample', undefined, {}, root)).json()) as SampleResponse;
+  assert.deepEqual(await sample(prod), { content: null, themes: [] });
+  assert.equal((await sample(base)).content?.reviewed, false);
   const token = await signUp('prod@example.com');
   assert.equal((await call('GET', '/today', undefined, bearer(token), prod)).status, 503);
   await db.query('update daily_contents set reviewed = true where id = 1');
   const res = await call('GET', '/today', undefined, bearer(token), prod);
   assert.equal(((await res.json()) as TodayResponse).content.verse.reference, 'Hébreux 11:1');
+  const shown = await sample(prod);
+  assert.deepEqual([shown.content?.verse.reference, shown.content?.reviewed, shown.themes], ['Hébreux 11:1', true, ['Foi']]);
 });
 
 test('valider ou retirer des contenus ne change pas le verset en cours de journée', async () => {

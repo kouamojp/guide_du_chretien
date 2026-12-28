@@ -1,7 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
   ApiError, bookNames, fieldErrors, loginSchema, registerSchema,
-  type AuthResponse, type TodayResponse, type User,
+  type AuthResponse, type SampleResponse, type TodayResponse, type User,
 } from '@gdc/shared';
 import { createLimiter, hashPassword, hashToken, newToken, verifyPassword } from './auth.ts';
 import { adminRoutes } from './admin.ts';
@@ -11,6 +11,25 @@ import type { Db } from './db.ts';
 const COOKIE = 'gdc_session';
 const SESSION_DAYS = 30;
 const USER_COLUMNS = 'users.id, users.name, users.email, users.goal, users.timezone, users.is_admin as "isAdmin"';
+
+interface ContentRow {
+  theme: string; book: string; chapter: number; verse: number; text: string;
+  explanation: string; prayer: string; meditation: string; action: string; reviewed: boolean;
+}
+
+const toContent = (c: ContentRow) => ({
+  theme: c.theme,
+  verse: {
+    reference: `${bookNames[c.book] ?? c.book} ${c.chapter}:${c.verse}`,
+    text: c.text,
+    version: 'Louis Segond 1910',
+  },
+  explanation: c.explanation,
+  prayer: c.prayer,
+  meditation: c.meditation,
+  action: c.action,
+  reviewed: c.reviewed,
+});
 
 interface Options {
   production?: boolean;
@@ -71,10 +90,7 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
 
   /** En production, seuls les contenus relus sont servis. */
   async function contentFor(date: string) {
-    const find = async () => (await db.query<{
-      theme: string; book: string; chapter: number; verse: number; text: string;
-      explanation: string; prayer: string; meditation: string; action: string; reviewed: boolean;
-    }>(
+    const find = async () => (await db.query<ContentRow>(
       `select c.*, v.text from daily_schedule s
        join daily_contents c on c.id = s.content_id
        join bible_verses v using (book, chapter, verse)
@@ -104,6 +120,22 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
   app.get('/health', async (_req, res) => {
     await db.query('select 1');
     res.json({ ok: true });
+  });
+
+  app.get('/sample', async (_req, res) => {
+    const { rows } = await db.query<ContentRow>(
+      `select c.*, v.text from daily_contents c join bible_verses v using (book, chapter, verse)
+       where c.reviewed or not $1::boolean order by c.reviewed desc, c.id limit 1`,
+      [production],
+    );
+    const themes = await db.query<{ theme: string }>(
+      'select distinct theme from daily_contents where reviewed or not $1::boolean', [production],
+    );
+    const body: SampleResponse = {
+      content: rows[0] ? toContent(rows[0]) : null,
+      themes: themes.rows.map((r) => r.theme),
+    };
+    res.json(body);
   });
 
   app.post('/auth/register', async (req, res) => {
@@ -158,20 +190,7 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
     if (!c) throw new ApiError("Le verset du jour n'est pas encore disponible.", 503);
     const body: TodayResponse = {
       user,
-      content: {
-        date,
-        theme: c.theme,
-        verse: {
-          reference: `${bookNames[c.book] ?? c.book} ${c.chapter}:${c.verse}`,
-          text: c.text,
-          version: 'Louis Segond 1910',
-        },
-        explanation: c.explanation,
-        prayer: c.prayer,
-        meditation: c.meditation,
-        action: c.action,
-        reviewed: c.reviewed,
-      },
+      content: { date, ...toContent(c) },
     };
     res.json(body);
   });

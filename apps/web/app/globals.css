@@ -99,3 +99,40 @@ a.row:hover strong { text-decoration: underline; }
   .reference { grid-template-columns: 1fr 1fr; }
   .reference > :first-child { grid-column: 1 / -1; }
 }
+
+/* Accueil des visiteurs */
+.landing { max-width: 72rem; }
+.opening { display: grid; gap: 3rem; margin-top: 2.5rem; }
+.invite h1 { font-size: clamp(1.8rem, 4.2vw, 3rem); line-height: 1.2; }
+.invite h1 span { display: block; }
+.invite .intro { max-width: 32ch; }
+
+/* La journée, composée comme une page de Bible : grand numéro de chapitre, titres en rouge. */
+.leaf {
+  padding: clamp(1.5rem, 5vw, 3.25rem); color: #1e1826; background: var(--ivory);
+  box-shadow: 3px 3px 0 #d8cfbc, 4px 4px 0 #8f8674, 7px 7px 0 #d8cfbc;
+}
+.leaf blockquote { margin-bottom: 2rem; }
+.leaf blockquote p { font-size: clamp(1.6rem, 4.5vw, 2.15rem); line-height: 1.35; text-wrap: pretty; }
+.leaf blockquote footer { clear: both; padding-top: 0.9rem; font: 400 0.95rem var(--font-ui), sans-serif; color: #5a5062; }
+.chapter { float: left; margin: 0.06em 0.16em 0 0; font: 600 2.55em/0.95 var(--font-title), serif; color: #8b1a2a; }
+.leaf sup { margin-right: 0.25em; font: 600 0.5em var(--font-ui), sans-serif; color: #8b1a2a; }
+.leaf h2 { margin: 1.4rem 0 0.2rem; color: #8b1a2a; }
+.leaf-note { margin-top: 1.75rem; font: 400 0.9rem/1.5 var(--font-ui), sans-serif; color: #5a5062; }
+
+.themes, .closing { margin-top: 6rem; }
+.themes h2, .closing h2 { font-size: clamp(1.5rem, 4vw, 2.1rem); color: var(--ivory); }
+.themes ul { display: flex; flex-wrap: wrap; gap: 0.1rem 1.6rem; margin-top: 1.25rem; padding: 0; list-style: none; }
+.themes li { font-size: clamp(1.6rem, 4.5vw, 2.4rem); line-height: 1.4; color: #978d9c; }
+.themes .open { color: var(--goldLight); }
+.themes li span { font: 500 0.9rem var(--font-ui), sans-serif; }
+.themes .intro { margin-bottom: 0; }
+.promises { display: grid; gap: 2rem 4rem; margin-top: 5rem; }
+.promises p { max-width: 42ch; }
+.closing .actions { margin-top: 1.5rem; }
+
+@media (min-width: 56rem) {
+  .opening { grid-template-columns: 1fr 1.1fr; gap: 4.5rem; align-items: start; }
+  .invite { position: sticky; top: 4rem; padding-top: 2.5rem; }
+  .promises { grid-template-columns: 1fr 1fr; }
+}

@@ -1,27 +1,13 @@
 import Link from 'next/link';
 import { formatDay } from '@gdc/shared';
 import { Account } from '@/components/account';
+import { Landing } from '@/components/landing';
 import { getToday } from '@/lib/session';
 
 export default async function Home() {
   const session = await getToday();
 
-  if (session.state === 'guest') {
-    return (
-      <main className="page">
-        <div className="hero">
-          <h1>Le Guide du Chrétien</h1>
-          <p className="intro">
-            Un verset par jour, avec une explication simple, une prière, une méditation et une action concrète.
-          </p>
-          <div className="actions">
-            <Link className="button" href="/inscription">Créer mon compte</Link>
-            <Link className="button quiet" href="/connexion">Se connecter</Link>
-          </div>
-        </div>
-      </main>
-    );
-  }
+  if (session.state === 'guest') return <Landing />;
 
   if (session.state === 'error') {
     return (
