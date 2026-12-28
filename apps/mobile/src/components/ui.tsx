@@ -28,9 +28,14 @@ export function Button({ children, busy = false, onPress }: { children: string; 
   );
 }
 
-export function LinkButton({ children, onPress, color }: { children: string; onPress: () => void; color?: string }) {
+export function LinkButton({ children, onPress, color, label, disabled }: {
+  children: string; onPress: () => void; color?: string; label?: string; disabled?: boolean;
+}) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.link, pressed && styles.linkPressed]}>
+    <Pressable
+      accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [styles.link, pressed && styles.linkPressed]}
+    >
       <Text style={[styles.linkText, !!color && { color }]}>{children}</Text>
     </Pressable>
   );

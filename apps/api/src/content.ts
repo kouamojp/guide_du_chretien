@@ -1,8 +1,10 @@
+import { themeDrafts } from './content-themes.ts';
+
 /**
  * Brouillons de démonstration, à faire relire avant toute mise en ligne.
  * Le texte du verset n'est jamais écrit ici : il vient de la table bible_verses.
  */
-export const drafts = [
+const faith = [
   {
     book: 'HEB', chapter: 11, verse: 1,
     explanation:
@@ -67,3 +69,6 @@ export const drafts = [
     action: "Relisez ce verset avant le moment de la journée que vous redoutez le plus.",
   },
 ];
+
+/** L'ordre donne à chaque brouillon son numéro : ajouter les nouveaux à la fin, sans rien déplacer. */
+export const drafts = [...faith.map((d) => ({ theme: 'Foi', ...d })), ...themeDrafts];

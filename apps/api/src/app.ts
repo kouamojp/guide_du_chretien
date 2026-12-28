@@ -6,6 +6,7 @@ import {
 import { createLimiter, hashPassword, hashToken, newToken, verifyPassword } from './auth.ts';
 import { adminRoutes } from './admin.ts';
 import { bibleRoutes } from './bible.ts';
+import { favoriteRoutes } from './favorites.ts';
 import { localDate } from './dates.ts';
 import type { Db } from './db.ts';
 
@@ -100,13 +101,16 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
     )).rows[0];
     const found = await find();
     if (found) return found;
-    // Première demande pour cette date : on retient le contenu jamais montré, sinon le plus ancien.
+    // Première demande pour cette date : on retient un contenu jamais montré, sinon le plus ancien,
+    // en alternant les thèmes.
     // Un choix existant n'est remplacé que si son contenu n'est plus publiable.
     await db.query(
       `insert into daily_schedule (date, content_id)
        select $1::date, c.id from daily_contents c
        where c.reviewed or not $2::boolean
-       order by (select max(s.date) from daily_schedule s where s.content_id = c.id) nulls first, c.id
+       order by (select max(s.date) from daily_schedule s where s.content_id = c.id) nulls first,
+         (select max(s.date) from daily_schedule s join daily_contents t on t.id = s.content_id
+          where t.theme = c.theme) nulls first, c.id
        limit 1
        on conflict (date) do update set content_id = excluded.content_id
        where not exists (
@@ -189,14 +193,20 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
     const date = localDate(now(), user.timezone);
     const c = await contentFor(date);
     if (!c) throw new ApiError("Le verset du jour n’est pas encore disponible.", 503);
+    const favorite = await db.query(
+      'select 1 from favorites where user_id = $1 and book = $2 and chapter = $3 and verse = $4',
+      [user.id, c.book, c.chapter, c.verse],
+    );
     const body: TodayResponse = {
       user,
       content: { date, ...toContent(c) },
+      favorite: !!favorite.rows[0],
     };
     res.json(body);
   });
 
   app.use('/bible', bibleRoutes(db));
+  app.use('/favorites', favoriteRoutes(db, requireUser));
   app.use('/admin', adminRoutes(db, requireUser, now));
 
   app.use((_req, _res, next) => next(new ApiError('Adresse introuvable.', 404)));

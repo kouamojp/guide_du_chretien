@@ -158,6 +158,15 @@ export interface SampleResponse {
 export interface TodayResponse {
   user: User;
   content: DailyContent;
+  /** true si le verset du jour est dans les favoris. */
+  favorite: boolean;
+}
+
+export interface Favorite {
+  book: string;
+  chapter: number;
+  verse: number;
+  text: string;
 }
 
 export interface AuthResponse {
@@ -232,6 +241,13 @@ export function createClient({ baseUrl, client, getToken }: ClientOptions) {
       chapter: (book: string, chapter: number) => request<BibleChapter>('GET', `/bible/${book}/${chapter}`),
       search: (q: string, page = 1) =>
         request<BibleSearch>('GET', `/bible/search?${new URLSearchParams({ q, page: String(page) })}`),
+    },
+    favorites: {
+      list: () => request<Favorite[]>('GET', '/favorites'),
+      chapter: (book: string, chapter: number) =>
+        request<Favorite[]>('GET', `/favorites?${new URLSearchParams({ book, chapter: String(chapter) })}`),
+      set: (book: string, chapter: number, verse: number, kept: boolean) =>
+        request<void>(kept ? 'PUT' : 'DELETE', `/favorites/${book}/${chapter}/${verse}`),
     },
     admin: {
       verse: (book: string, chapter: string, verse: string) =>

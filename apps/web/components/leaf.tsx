@@ -1,9 +1,15 @@
 import Link from 'next/link';
 import { frenchSpacing, parseReference, type DailyContent } from '@gdc/shared';
 import { placeHref } from '@/lib/bible';
+import { FavoriteButton } from './favorite-button';
 
 /** Une journée, composée comme une page de Bible : grand numéro de chapitre, titres en rouge. */
-export function Leaf({ content, label }: { content: Omit<DailyContent, 'date'>; label: string }) {
+export function Leaf({ content, label, favorite }: {
+  content: Omit<DailyContent, 'date'>;
+  label: string;
+  /** Absent pour un visiteur, qui n'a pas de favoris. */
+  favorite?: boolean;
+}) {
   const { verse } = content;
   const place = parseReference(verse.reference);
   return (
@@ -16,7 +22,17 @@ export function Leaf({ content, label }: { content: Omit<DailyContent, 'date'>; 
         </p>
         <footer>
           {verse.reference}, {verse.version}
-          {place && <>. <Link href={placeHref(place)}>Lire le chapitre</Link></>}
+          {place && (
+            <div className="leaf-actions">
+              <Link href={placeHref(place)}>Lire le chapitre</Link>
+              {place.verse && favorite !== undefined && (
+                <FavoriteButton
+                  key={verse.reference} name={verse.reference} kept={favorite}
+                  place={{ book: place.book, chapter: place.chapter, verse: place.verse }}
+                />
+              )}
+            </div>
+          )}
         </footer>
       </blockquote>
       <h2>Comprendre</h2><p>{frenchSpacing(content.explanation)}</p>

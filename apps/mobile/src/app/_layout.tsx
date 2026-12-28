@@ -38,6 +38,7 @@ function Screens() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.night } }}>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="favoris" />
         <Stack.Screen name="bible/index" />
         <Stack.Screen name="bible/[book]/index" />
         <Stack.Screen name="bible/[book]/[chapter]" />

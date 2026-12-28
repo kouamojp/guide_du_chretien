@@ -63,6 +63,17 @@ const schema = [
   `alter table daily_contents add column if not exists reviewed_by uuid references users(id) on delete set null`,
   `alter table daily_contents add column if not exists reviewed_at timestamptz`,
   `alter table bible_verses add column if not exists simple text generated always as (${plainText}) stored`,
+  // Brouillons déjà ajoutés : un brouillon supprimé ou corrigé ne revient pas au démarrage suivant.
+  `create table if not exists seeded_drafts (id int primary key)`,
+  `create table if not exists favorites (
+    user_id uuid not null references users(id) on delete cascade,
+    book text not null,
+    chapter int not null,
+    verse int not null,
+    created_at timestamptz not null default now(),
+    primary key (user_id, book, chapter, verse),
+    foreign key (book, chapter, verse) references bible_verses(book, chapter, verse)
+  )`,
   // Les brouillons fournis occupent les premiers numéros.
   `create sequence if not exists daily_contents_id_seq start 1000`,
   `alter table daily_contents alter column id set default nextval('daily_contents_id_seq')`,
@@ -85,7 +96,8 @@ export async function openDb(options: { url?: string; memory?: boolean } = {}): 
   return db;
 }
 
-async function seed(db: Db) {
+/** Ajoute la Bible et les brouillons qui n'ont jamais été ajoutés. */
+export async function seed(db: Db) {
   const { rows } = await db.query<{ n: number }>('select count(*)::int as n from bible_verses');
   const verses = readFileSync(here('../data/lsg1910.txt'), 'utf8')
     .replace(/^\uFEFF/, '')
@@ -105,14 +117,17 @@ async function seed(db: Db) {
       );
     }
   }
-  // Remplissage initial seulement : un brouillon supprimé ou corrigé ne doit pas revenir.
-  const existing = await db.query('select 1 from daily_contents limit 1');
-  if (existing.rows[0]) return;
+  // Bases remplies avant l'existence de seeded_drafts : elles ont déjà reçu les 7 premiers.
+  await db.query(
+    `insert into seeded_drafts select generate_series(1, 7)
+     where exists (select 1 from daily_contents) and not exists (select 1 from seeded_drafts)`,
+  );
   for (const [i, d] of drafts.entries()) {
     await db.query(
-      `insert into daily_contents (id, theme, book, chapter, verse, explanation, prayer, meditation, action)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (id) do nothing`,
-      [i + 1, 'Foi', d.book, d.chapter, d.verse, d.explanation, d.prayer, d.meditation, d.action],
+      `with added as (insert into seeded_drafts values ($1::int) on conflict do nothing returning id)
+       insert into daily_contents (id, theme, book, chapter, verse, explanation, prayer, meditation, action)
+       select id, $2, $3, $4::int, $5::int, $6, $7, $8, $9 from added on conflict (id) do nothing`,
+      [i + 1, d.theme, d.book, d.chapter, d.verse, d.explanation, d.prayer, d.meditation, d.action],
     );
   }
 }

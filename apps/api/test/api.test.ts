@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import {
-  bookFromSlug, bookNames, bookSlug, markWords, parseReference,
-  type AdminContent, type AdminOverview, type AuthResponse, type BibleChapter, type BibleSearch, type SampleResponse, type ScheduleDay, type TodayResponse,
+  bookFromSlug, bookNames, bookSlug, contentSchema, markWords, parseReference, themes,
+  type AdminContent, type AdminOverview, type AuthResponse, type BibleChapter, type BibleSearch, type Favorite, type SampleResponse, type ScheduleDay, type TodayResponse,
 } from '@gdc/shared';
 import { createApp } from '../src/app.ts';
 import { drafts } from '../src/content.ts';
 import { localDate } from '../src/dates.ts';
-import { openDb, type Db } from '../src/db.ts';
+import { openDb, seed, type Db } from '../src/db.ts';
 
 let db: Db;
 let now = new Date('2026-12-28T12:00:00Z');
@@ -272,4 +272,51 @@ test('Bible : recherche sans accents, par mots entiers ou par référence', asyn
   assert.equal((await search('zzzzz')).total, 0);
   assert.equal((await call('GET', '/bible/search?q=a')).status, 400);
   assert.equal((await call('GET', '/bible/search?q=.*%27%3B--')).status, 400);
+});
+
+test('favoris : ajouter, retrouver, retirer, sans voir ceux des autres', async () => {
+  const join = async (email: string) =>
+    bearer(((await (await call('POST', '/auth/register', person(email))).json()) as AuthResponse).token);
+  const [ana, ben] = [await join('ana@example.com'), await join('ben@example.com')];
+  const list = async (who: Record<string, string>, query = '') =>
+    ((await (await call('GET', `/favorites${query}`, undefined, who)).json()) as Favorite[]).map((f) => `${f.book} ${f.chapter}:${f.verse}`);
+
+  assert.equal((await call('GET', '/favorites')).status, 401);
+  assert.equal((await call('PUT', '/favorites/JOH/3/16')).status, 401);
+  for (const path of ['JOH/3/16', 'JOH/3/16', 'PSA/23/1']) {
+    assert.equal((await call('PUT', `/favorites/${path}`, undefined, ana)).status, 204);
+  }
+  for (const path of ['JOH/3/99', 'XXX/1/1', 'JOH/3/a']) {
+    assert.equal((await call('PUT', `/favorites/${path}`, undefined, ana)).status, 404, path);
+  }
+  assert.deepEqual(await list(ana), ['PSA 23:1', 'JOH 3:16']);
+  assert.deepEqual(await list(ana, '?book=JOH&chapter=3'), ['JOH 3:16']);
+  assert.deepEqual(await list(ben), []);
+  await call('DELETE', '/favorites/JOH/3/16', undefined, ben);
+  assert.equal((await list(ana)).length, 2);
+  assert.equal((await call('DELETE', '/favorites/JOH/3/16', undefined, ana)).status, 204);
+  assert.deepEqual(await list(ana), ['PSA 23:1']);
+
+  const today = async () => (await (await call('GET', '/today', undefined, ana)).json()) as TodayResponse;
+  const place = parseReference((await today()).content.verse.reference)!;
+  assert.equal((await today()).favorite, false);
+  await call('PUT', `/favorites/${place.book}/${place.chapter}/${place.verse}`, undefined, ana);
+  assert.equal((await today()).favorite, true);
+  assert.equal((await call('DELETE', '/me', undefined, ana)).status, 204);
+  assert.equal((await db.query('select 1 from favorites')).rows.length, 0);
+});
+
+test('brouillons : cinq par thème au moins, textes complets, et un brouillon supprimé ne revient pas', async () => {
+  for (const theme of themes) assert.ok(drafts.filter((d) => d.theme === theme).length >= 5, theme);
+  for (const d of drafts) assert.ok(contentSchema.safeParse({ ...d, reviewed: false }).success, `${d.book} ${d.chapter}:${d.verse}`);
+  assert.equal(new Set(drafts.map((d) => `${d.book} ${d.chapter}:${d.verse}`)).size, drafts.length);
+  await db.query('delete from daily_contents where id = 9');
+  await seed(db);
+  assert.equal((await db.query('select 1 from daily_contents where id = 9')).rows.length, 0);
+  // Ancienne base : 7 contenus, sans suivi des brouillons.
+  await db.query('delete from daily_contents where id > 6');
+  await db.query('delete from seeded_drafts');
+  await seed(db);
+  const ids = (await db.query<{ id: number }>('select id from daily_contents where id < 10 order by id')).rows.map((r) => r.id);
+  assert.deepEqual(ids, [1, 2, 3, 4, 5, 6, 8, 9]);
 });

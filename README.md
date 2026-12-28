@@ -49,9 +49,9 @@ Avec PGlite, arrêter l'API avant de lancer cette commande.
 
 ## Contenus à relire
 
-Les 7 commentaires de `apps/api/src/content.ts` sont des brouillons. Ils portent une mention « en attente de relecture », et l'API refuse de les servir en production tant que `reviewed` vaut `false` dans la table `daily_contents`.
+Les commentaires fournis (7 pour la Foi dans `apps/api/src/content.ts`, 5 pour chacun des 11 autres thèmes dans `content-themes.ts`) sont des brouillons. Ils portent une mention « en attente de relecture », et l'API refuse de les servir en production tant que `reviewed` vaut `false` dans la table `daily_contents`.
 
-Après le premier démarrage, une correction se fait dans l'administration : le fichier ne sert qu'au remplissage initial.
+Après le premier démarrage, une correction se fait dans l'administration : chaque brouillon du fichier n'est ajouté qu'une fois. Un nouveau brouillon s'ajoute à la fin de la liste, car sa position lui sert de numéro.
 
 ## Avant une mise en ligne
 

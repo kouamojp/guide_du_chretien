@@ -22,14 +22,14 @@ export default async function Home() {
     );
   }
 
-  const { user, content } = session.data;
+  const { user, content, favorite } = session.data;
   return (
     <div className="page">
       <SiteHeader current="today" isAdmin={user.isAdmin} />
       <main>
         <p className="day">{formatDay(content.date)}, thème : {content.theme.toLowerCase()}</p>
         <h1 className="greeting">Bonjour {user.name}</h1>
-        <Leaf content={content} label="Le verset du jour" />
+        <Leaf content={content} label="Le verset du jour" favorite={favorite} />
       </main>
       <Account />
     </div>

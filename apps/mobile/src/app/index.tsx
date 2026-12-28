@@ -1,8 +1,9 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError, colors, formatDay, frenchSpacing, parseReference, type TodayResponse } from '@gdc/shared';
+import { FavoriteButton } from '@/components/favorite-button';
 import { Body, Button, ErrorText, fonts, LinkButton, Small, Title } from '@/components/ui';
 import { useSession } from '@/lib/session';
 
@@ -23,8 +24,10 @@ export default function Today() {
     }
   }, [today]);
 
+  // Au retour d'un autre écran, le verset a pu être gardé ou retiré.
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
   useEffect(() => {
-    void load();
     // Le jour a pu changer pendant que l'application était en arrière-plan.
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void load();
@@ -62,7 +65,7 @@ export default function Today() {
     );
   }
 
-  const { user, content } = data;
+  const { user, content, favorite } = data;
   const place = parseReference(content.verse.reference);
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
@@ -90,6 +93,12 @@ export default function Today() {
               Lire le chapitre
             </LinkButton>
           )}
+          {place?.verse && (
+            <FavoriteButton
+              key={`${content.verse.reference}${favorite}`} color={colors.crimson} name={content.verse.reference} kept={favorite}
+              place={{ book: place.book, chapter: place.chapter, verse: place.verse }}
+            />
+          )}
           <Part title="Comprendre" text={content.explanation} />
           <Part title="Prier" text={content.prayer} />
           <Part title="Méditer" text={content.meditation} />
@@ -98,6 +107,7 @@ export default function Today() {
         </View>
         <Button onPress={() => router.push('/bible')}>Ouvrir la Bible</Button>
         <View>
+          <LinkButton onPress={() => router.push('/favoris')}>Mes favoris</LinkButton>
           <LinkButton onPress={logout}>Se déconnecter</LinkButton>
           <LinkButton onPress={confirmDelete}>Supprimer mon compte</LinkButton>
         </View>
