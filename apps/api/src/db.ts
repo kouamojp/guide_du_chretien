@@ -60,6 +60,8 @@ const schema = [
     content_id int not null references daily_contents(id) on delete cascade
   )`,
   `alter table users add column if not exists is_admin boolean not null default false`,
+  // null : le compte n'a jamais choisi, l'interface garde la langue de l'appareil.
+  `alter table users add column if not exists language text`,
   `alter table daily_contents add column if not exists reviewed_by uuid references users(id) on delete set null`,
   `alter table daily_contents add column if not exists reviewed_at timestamptz`,
   `alter table bible_verses add column if not exists simple text generated always as (${plainText}) stored`,

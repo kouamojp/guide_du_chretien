@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
-import { ApiError, type Favorite, type User } from '@gdc/shared';
+import { type Favorite, type User } from '@gdc/shared';
 import type { Db } from './db.ts';
+import { fail } from './lang.ts';
 
 export function favoriteRoutes(db: Db, requireUser: (req: Request) => Promise<User>) {
   const router = Router();
@@ -22,7 +23,7 @@ export function favoriteRoutes(db: Db, requireUser: (req: Request) => Promise<Us
 
   const verseOf = (req: Request) => {
     const { book, chapter, verse } = req.params;
-    if (!/^\d{1,3}$/.test(String(chapter)) || !/^\d{1,3}$/.test(String(verse))) throw new ApiError('Verset introuvable.', 404);
+    if (!/^\d{1,3}$/.test(String(chapter)) || !/^\d{1,3}$/.test(String(verse))) throw fail('noVerse', 404);
     return [String(book), Number(chapter), Number(verse)] as const;
   };
 
@@ -30,7 +31,7 @@ export function favoriteRoutes(db: Db, requireUser: (req: Request) => Promise<Us
     const user = await requireUser(req);
     const place = verseOf(req);
     const known = await db.query('select 1 from bible_verses where book = $1 and chapter = $2 and verse = $3', [...place]);
-    if (!known.rows[0]) throw new ApiError('Verset introuvable.', 404);
+    if (!known.rows[0]) throw fail('noVerse', 404);
     await db.query(
       'insert into favorites (user_id, book, chapter, verse) values ($1, $2, $3, $4) on conflict do nothing',
       [user.id, ...place],

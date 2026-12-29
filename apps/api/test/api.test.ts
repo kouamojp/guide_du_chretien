@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import {
-  bookFromSlug, bookNames, bookSlug, contentSchema, markWords, parseReference, themes,
+  bookFromSlug, bookName, bookNames, bookSlug, contentSchema, formatDay, markWords, parseReference, pickLang, themeName, themes,
   type AdminContent, type AdminOverview, type AuthResponse, type BibleChapter, type BibleSearch, type Favorite, type SampleResponse, type ScheduleDay, type TodayResponse,
 } from '@gdc/shared';
 import { createApp } from '../src/app.ts';
@@ -319,4 +319,53 @@ test('brouillons : cinq par thème au moins, textes complets, et un brouillon su
   await seed(db);
   const ids = (await db.query<{ id: number }>('select id from daily_contents where id < 10 order by id')).rows.map((r) => r.id);
   assert.deepEqual(ids, [1, 2, 3, 4, 5, 6, 8, 9]);
+});
+
+test('langue : choix à partir des préférences, français par défaut', () => {
+  for (const [given, expected] of [
+    [undefined, 'fr'], ['', 'fr'], ['*', 'fr'], ['de-DE', 'fr'], ['en-US,en;q=0.9', 'en'], ['de,en;q=0.5', 'en'],
+    ['en;q=0.3, fr-CA;q=0.8', 'fr'], ['en;q=0', 'fr'], ['en-GB', 'en'],
+  ] as const) assert.equal(pickLang(given), expected, String(given));
+});
+
+test('langue : livres, thèmes, dates et références en anglais', () => {
+  const slugs = Object.keys(bookNames).map((b) => bookSlug(b, 'en'));
+  assert.equal(new Set(slugs).size, 66);
+  for (const b of Object.keys(bookNames)) {
+    assert.notEqual(bookName(b, 'en'), b);
+    assert.equal(bookFromSlug(bookSlug(b, 'en'), 'en'), b);
+    assert.deepEqual(parseReference(`${bookName(b, 'en')} 1:2`, 'en'), { book: b, chapter: 1, verse: 2 });
+  }
+  assert.deepEqual(parseReference('psalm 23', 'en'), { book: 'PSA', chapter: 23 });
+  assert.equal(themeName('Foi', 'en'), 'Faith');
+  assert.equal(themeName('Foi', 'fr'), 'Foi');
+  assert.equal(formatDay('2026-12-28', 'en'), 'Monday, December 28');
+  assert.equal(formatDay('2027-01-01'), 'vendredi 1er janvier');
+});
+
+test('langue : l’API répond dans la langue demandée', async () => {
+  const english = { 'Accept-Language': 'en' };
+  const read = async (res: Response) => (await res.json()) as { error: string; fields: Record<string, string> };
+  assert.equal((await read(await call('GET', '/today', undefined, english))).error, 'Sign in to continue.');
+  assert.equal((await read(await call('GET', '/today'))).error, 'Connectez-vous pour continuer.');
+  const bad = await read(await call('POST', '/auth/register', person('x'), english));
+  assert.equal(bad.error, 'Check the highlighted fields.');
+  assert.equal(bad.fields.email, 'Invalid email address.');
+  const search = (await (await call('GET', '/bible/search?q=John%203:16', undefined, english)).json()) as BibleSearch;
+  assert.deepEqual(search.reference, { book: 'JOH', chapter: 3, verse: 16 });
+});
+
+test('langue : le compte garde la langue choisie', async () => {
+  const today = async (token: string, headers = {}) =>
+    (await (await call('GET', '/today', undefined, { ...bearer(token), ...headers })).json()) as TodayResponse;
+  assert.equal((await today(await signUp('langue-vide@example.com'))).user.language, null);
+  const token = await signUp('langue@example.com', { language: 'en' });
+  const body = await today(token, { 'Accept-Language': 'en' });
+  assert.equal(body.user.language, 'en');
+  const { place, reference } = body.content.verse;
+  assert.equal(reference, `${bookName(place.book, 'en')} ${place.chapter}:${place.verse}`);
+  assert.equal((await call('PUT', '/me/language', { language: 'fr' }, bearer(token))).status, 204);
+  assert.equal((await today(token)).user.language, 'fr');
+  assert.equal((await call('PUT', '/me/language', { language: 'de' }, bearer(token))).status, 400);
+  assert.equal((await call('PUT', '/me/language', { language: 'en' })).status, 401);
 });

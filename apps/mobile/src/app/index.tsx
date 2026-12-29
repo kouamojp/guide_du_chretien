@@ -2,18 +2,21 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ApiError, colors, formatDay, frenchSpacing, parseReference, type TodayResponse } from '@gdc/shared';
+import { ApiError, colors, formatDay, frenchSpacing, placeName, themeName, type TodayResponse } from '@gdc/shared';
 import { FavoriteButton } from '@/components/favorite-button';
+import { LangButton } from '@/components/lang-button';
 import { Body, Button, ErrorText, fonts, LinkButton, Small, Title } from '@/components/ui';
+import { useLang } from '@/lib/lang';
 import { useSession } from '@/lib/session';
 
-const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : 'Une erreur est survenue.');
-
 export default function Today() {
+  const { lang, t } = useLang();
   const { today, logout, deleteAccount } = useSession();
   const [data, setData] = useState<TodayResponse>();
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+
+  const messageOf = useCallback((e: unknown) => (e instanceof ApiError ? e.message : t.errors.unknown), [t]);
 
   const load = useCallback(async () => {
     try {
@@ -22,7 +25,7 @@ export default function Today() {
     } catch (e) {
       setError(messageOf(e));
     }
-  }, [today]);
+  }, [today, messageOf]);
 
   // Au retour d'un autre écran, le verset a pu être gardé ou retiré.
   useFocusEffect(useCallback(() => { void load(); }, [load]));
@@ -42,9 +45,9 @@ export default function Today() {
   }
 
   function confirmDelete() {
-    Alert.alert('Supprimer mon compte ?', 'Votre compte et vos données seront effacés définitivement.', [
-      { text: 'Annuler', style: 'cancel' },
-      { text: 'Supprimer', style: 'destructive', onPress: () => void deleteAccount().catch((e) => setError(messageOf(e))) },
+    Alert.alert(t.account.confirmTitle, t.account.confirmText, [
+      { text: t.cancel, style: 'cancel' },
+      { text: t.account.confirm, style: 'destructive', onPress: () => void deleteAccount().catch((e) => setError(messageOf(e))) },
     ]);
   }
 
@@ -53,63 +56,59 @@ export default function Today() {
       <SafeAreaView style={[styles.screen, styles.center]}>
         {error ? (
           <>
-            <Title>Le verset n’a pas pu s’afficher</Title>
+            <Title>{t.today.failed}</Title>
             <Body>{error}</Body>
-            <Button busy={refreshing} onPress={refresh}>Réessayer</Button>
-            <LinkButton onPress={logout}>Se déconnecter</LinkButton>
+            <Button busy={refreshing} onPress={refresh}>{t.retry}</Button>
+            <LinkButton onPress={logout}>{t.signOut}</LinkButton>
           </>
         ) : (
-          <ActivityIndicator color={colors.gold} size="large" accessibilityLabel="Chargement" />
+          <ActivityIndicator color={colors.gold} size="large" accessibilityLabel={t.loading} />
         )}
       </SafeAreaView>
     );
   }
 
   const { user, content, favorite } = data;
-  const place = parseReference(content.verse.reference);
+  const { place } = content.verse;
+  const name = placeName(place, lang);
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}
       >
-        <Body style={{ color: colors.ivoryDim }}>{formatDay(content.date)}, thème : {content.theme.toLowerCase()}</Body>
-        <Title>Bonjour {user.name}</Title>
+        <Body style={{ color: colors.ivoryDim }}>{t.today.line(formatDay(content.date, lang), themeName(content.theme, lang))}</Body>
+        <Title>{t.today.hello(user.name)}</Title>
         {!!error && <ErrorText>{error}</ErrorText>}
         <View style={styles.leaf}>
           <View style={styles.reference}>
-            <Text style={styles.chapter} importantForAccessibility="no" accessibilityElementsHidden>{place?.chapter}</Text>
-            <Small style={styles.dim}>{content.verse.reference}{'\n'}{content.verse.version}</Small>
+            <Text style={styles.chapter} importantForAccessibility="no" accessibilityElementsHidden>{place.chapter}</Text>
+            <Small style={styles.dim}>{name}{'\n'}{t.bibleVersion}</Small>
           </View>
           <Text style={styles.verseText}>{content.verse.text}</Text>
-          {place && (
-            <LinkButton
-              color={colors.crimson}
-              onPress={() => router.push({
-                pathname: '/bible/[book]/[chapter]',
-                params: { book: place.book, chapter: String(place.chapter), verse: String(place.verse ?? '') },
-              })}
-            >
-              Lire le chapitre
-            </LinkButton>
-          )}
-          {place?.verse && (
-            <FavoriteButton
-              key={`${content.verse.reference}${favorite}`} color={colors.crimson} name={content.verse.reference} kept={favorite}
-              place={{ book: place.book, chapter: place.chapter, verse: place.verse }}
-            />
-          )}
-          <Part title="Comprendre" text={content.explanation} />
-          <Part title="Prier" text={content.prayer} />
-          <Part title="Méditer" text={content.meditation} />
-          <Part title="Agir aujourd’hui" text={content.action} />
-          {!content.reviewed && <Small style={styles.dim}>Commentaire provisoire, en attente de relecture.</Small>}
+          <LinkButton
+            color={colors.crimson}
+            onPress={() => router.push({
+              pathname: '/bible/[book]/[chapter]',
+              params: { book: place.book, chapter: String(place.chapter), verse: String(place.verse) },
+            })}
+          >
+            {t.leaf.read}
+          </LinkButton>
+          <FavoriteButton key={`${name}${favorite}`} color={colors.crimson} name={name} kept={favorite} place={place} />
+          <Part title={t.leaf.understand} text={content.explanation} />
+          <Part title={t.leaf.pray} text={content.prayer} />
+          <Part title={t.leaf.meditate} text={content.meditation} />
+          <Part title={t.leaf.act} text={content.action} />
+          {!content.reviewed && <Small style={styles.dim}>{t.leaf.draft}</Small>}
+          {!!t.frenchOnly.commentary && <Small style={styles.dim}>{t.frenchOnly.commentary}</Small>}
         </View>
-        <Button onPress={() => router.push('/bible')}>Ouvrir la Bible</Button>
+        <Button onPress={() => router.push('/bible')}>{t.openBible}</Button>
         <View>
-          <LinkButton onPress={() => router.push('/favoris')}>Mes favoris</LinkButton>
-          <LinkButton onPress={logout}>Se déconnecter</LinkButton>
-          <LinkButton onPress={confirmDelete}>Supprimer mon compte</LinkButton>
+          <LangButton />
+          <LinkButton onPress={() => router.push('/favoris')}>{t.favorites.title}</LinkButton>
+          <LinkButton onPress={logout}>{t.signOut}</LinkButton>
+          <LinkButton onPress={confirmDelete}>{t.account.delete}</LinkButton>
         </View>
       </ScrollView>
     </SafeAreaView>

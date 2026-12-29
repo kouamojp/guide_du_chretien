@@ -2,7 +2,8 @@ import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, use, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
-import { ApiError, createClient, type LoginInput, type RegisterInput } from '@gdc/shared';
+import { ApiError, createClient, type AuthResponse, type Lang, type LoginInput, type RegisterInput } from '@gdc/shared';
+import { currentLang, useLang } from './lang';
 
 const KEY = 'gdc_session';
 
@@ -13,9 +14,10 @@ const devHost = Platform.OS === 'android' && ['localhost', '127.0.0.1'].includes
 const baseUrl = process.env.EXPO_PUBLIC_API_URL || `http://${devHost}:4000`;
 
 let token: string | null = null;
-export const api = createClient({ baseUrl, client: 'mobile', getToken: () => token });
+export const api = createClient({ baseUrl, client: 'mobile', getToken: () => token, getLang: currentLang });
 
 function useSessionValue() {
+  const { apply } = useLang();
   const [ready, setReady] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
 
@@ -36,11 +38,21 @@ function useSessionValue() {
       else await SecureStore.deleteItemAsync(KEY);
       setSignedIn(!!next);
     }
+    /** Ouvre la session et reprend la langue du compte, si elle a déjà été choisie. */
+    async function open({ token: next, user }: AuthResponse) {
+      if (user.language) apply(user.language);
+      await save(next ?? null);
+    }
     return {
       ready,
       signedIn,
-      register: async (input: RegisterInput) => save((await api.register(input)).token ?? null),
-      login: async (input: LoginInput) => save((await api.login(input)).token ?? null),
+      register: async (input: RegisterInput) => open(await api.register({ ...input, language: currentLang() })),
+      login: async (input: LoginInput) => open(await api.login(input)),
+      /** Enregistrée d'abord sur le compte, pour que les appareils ne se contredisent pas. */
+      setLanguage: async (next: Lang) => {
+        if (token) await api.setLanguage(next);
+        apply(next);
+      },
       logout: async () => {
         // Hors connexion, on déconnecte quand même l'appareil.
         await api.logout().catch(() => undefined);
@@ -52,14 +64,17 @@ function useSessionValue() {
       },
       today: async () => {
         try {
-          return await api.today();
+          const data = await api.today();
+          // La langue a pu être changée sur le site.
+          if (data.user.language) apply(data.user.language);
+          return data;
         } catch (e) {
           if (e instanceof ApiError && e.status === 401) await save(null);
           throw e;
         }
       },
     };
-  }, [ready, signedIn]);
+  }, [ready, signedIn, apply]);
 }
 
 const SessionContext = createContext<ReturnType<typeof useSessionValue> | null>(null);

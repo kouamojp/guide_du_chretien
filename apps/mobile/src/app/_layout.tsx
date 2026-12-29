@@ -8,26 +8,30 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { colors } from '@gdc/shared';
+import { LangProvider, useLang } from '@/lib/lang';
 import { SessionProvider, useSession } from '@/lib/session';
 
 void SplashScreen.preventAutoHideAsync();
 
 export default function Layout() {
   return (
-    <SessionProvider>
-      <StatusBar style="light" />
-      <Screens />
-    </SessionProvider>
+    <LangProvider>
+      <SessionProvider>
+        <StatusBar style="light" />
+        <Screens />
+      </SessionProvider>
+    </LangProvider>
   );
 }
 
 function Screens() {
   const { ready, signedIn } = useSession();
+  const { ready: langReady } = useLang();
   const [loaded, fontError] = useFonts({
     Cinzel_600SemiBold, CormorantGaramond_500Medium, Inter_400Regular, Inter_600SemiBold,
   });
   // Une police absente ne doit pas bloquer l'application.
-  const show = ready && (loaded || !!fontError);
+  const show = ready && langReady && (loaded || !!fontError);
 
   useEffect(() => {
     if (show) void SplashScreen.hideAsync();

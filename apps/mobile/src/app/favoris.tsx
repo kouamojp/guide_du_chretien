@@ -1,16 +1,17 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ApiError, bookNames, colors, type Favorite } from '@gdc/shared';
+import { ApiError, colors, placeName, type Favorite } from '@gdc/shared';
 import { FavoriteButton } from '@/components/favorite-button';
 import { Screen, Waiting } from '@/components/screen';
 import { Body, Button, fonts, Title } from '@/components/ui';
+import { useLang } from '@/lib/lang';
 import { api } from '@/lib/session';
-
-const nameOf = (f: Favorite) => `${bookNames[f.book]} ${f.chapter}:${f.verse}`;
 
 /** Un verset retiré reste affiché jusqu'au prochain passage : on peut encore se raviser. */
 export default function Favorites() {
+  const { lang, t } = useLang();
+  const nameOf = (f: Favorite) => placeName(f, lang);
   const [data, setData] = useState<{ list: Favorite[]; visit: number }>();
   const [error, setError] = useState('');
 
@@ -18,23 +19,23 @@ export default function Favorites() {
     setError('');
     api.favorites.list().then(
       (list) => setData((old) => ({ list, visit: (old?.visit ?? 0) + 1 })),
-      (e: unknown) => setError(e instanceof ApiError ? e.message : 'Une erreur est survenue.'),
+      (e: unknown) => setError(e instanceof ApiError ? e.message : t.errors.unknown),
     );
-  }, []);
+  }, [t]);
   useFocusEffect(load);
 
   return (
-    <Screen back="Retour">
+    <Screen>
       {!data ? <Waiting error={error} retry={load} /> : (
         <FlatList
           data={data.list}
           keyExtractor={(f) => `${data.visit} ${nameOf(f)}`}
           contentContainerStyle={styles.list}
-          ListHeaderComponent={<Title>Mes favoris</Title>}
+          ListHeaderComponent={<Title>{t.favorites.title}</Title>}
           ListEmptyComponent={(
             <View style={styles.empty}>
-              <Body>Aucun verset gardé pour l’instant. Pendant votre lecture, touchez un verset pour l’ajouter ici.</Body>
-              <Button onPress={() => router.push('/bible')}>Ouvrir la Bible</Button>
+              <Body>{t.favorites.empty}</Body>
+              <Button onPress={() => router.push('/bible')}>{t.openBible}</Button>
             </View>
           )}
           renderItem={({ item }) => (

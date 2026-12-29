@@ -4,8 +4,10 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ApiError } from '@gdc/shared';
 import { api } from '@/lib/api';
+import { useT } from './lang-provider';
 
 export function Account() {
+  const { t } = useT();
   const router = useRouter();
   const [error, setError] = useState('');
 
@@ -15,20 +17,20 @@ export function Account() {
       await action();
       router.refresh();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Une erreur est survenue.');
+      setError(e instanceof ApiError ? e.message : t.errors.unknown);
     }
   }
 
   return (
     <footer className="account">
-      <button className="link" onClick={() => run(api.logout)}>Se déconnecter</button>
+      <button className="link" onClick={() => run(api.logout)}>{t.signOut}</button>
       <button
         className="link"
         onClick={() => {
-          if (window.confirm('Supprimer votre compte et vos données ? Cette action est définitive.')) void run(api.deleteAccount);
+          if (window.confirm(`${t.account.confirmTitle} ${t.account.confirmText}`)) void run(api.deleteAccount);
         }}
       >
-        Supprimer mon compte
+        {t.account.delete}
       </button>
       {error && <p className="error" role="alert">{error}</p>}
     </footer>

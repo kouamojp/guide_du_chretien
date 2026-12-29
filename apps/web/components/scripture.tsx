@@ -3,7 +3,9 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import type { BibleChapter } from '@gdc/shared';
+import { localPath } from '@/lib/paths';
 import { FavoriteButton } from './favorite-button';
+import { useT } from './lang-provider';
 
 interface Props {
   data: BibleChapter;
@@ -16,6 +18,7 @@ interface Props {
 
 /** Le chapitre. Toucher un verset, ou son numéro au clavier, propose de le garder. */
 export function Scripture({ data, bookName, target, kept }: Props) {
+  const { lang, t } = useT();
   const [selected, setSelected] = useState<number>();
   const [favorites, setFavorites] = useState(() => new Set(kept));
   const marked = selected ?? target;
@@ -29,7 +32,7 @@ export function Scripture({ data, bookName, target, kept }: Props) {
 
   return (
     <>
-      <p>
+      <p lang="fr">
         <span className="chapter" aria-hidden="true">{data.chapter}</span>
         {data.verses.map(({ verse, text }) => {
           const favorite = favorites.has(verse);
@@ -40,7 +43,7 @@ export function Scripture({ data, bookName, target, kept }: Props) {
               <span className="together"><sup>
                 <button
                   type="button" className={favorite ? 'kept' : undefined} aria-pressed={verse === selected}
-                  aria-label={`Verset ${verse}${favorite ? ', dans vos favoris' : ''}`}
+                  lang={lang} aria-label={t.bible.verse(verse, favorite)}
                 >
                   {verse}
                 </button>
@@ -51,7 +54,7 @@ export function Scripture({ data, bookName, target, kept }: Props) {
         })}
       </p>
       {selected !== undefined && (
-        <div className="verse-bar" role="region" aria-label="Verset choisi">
+        <div className="verse-bar" role="region" aria-label={t.bible.chosen}>
           <strong role="status">{name}</strong>
           {kept
             ? (
@@ -66,8 +69,8 @@ export function Scripture({ data, bookName, target, kept }: Props) {
                 })}
               />
             )
-            : <Link href="/connexion">Se connecter pour le garder</Link>}
-          <button type="button" className="link" onClick={() => setSelected(undefined)}>Fermer</button>
+            : <Link href={localPath('/connexion', lang)}>{t.favorites.signIn}</Link>}
+          <button type="button" className="link" onClick={() => setSelected(undefined)}>{t.close}</button>
         </div>
       )}
     </>
