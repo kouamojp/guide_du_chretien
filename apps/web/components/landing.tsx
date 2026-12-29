@@ -10,16 +10,18 @@ import { localPath } from "@/lib/paths";
 
 /** Sans contenu publié, la page montre le verset seul et explique ce qui l'accompagne. */
 function fallback(lang: Lang): NonNullable<SampleResponse["content"]> {
+  const { verse: text, ...commentary } = dictionaries[lang].landing.sample;
   const place = { book: "PSA", chapter: 119, verse: 105 };
   return {
     theme: "Foi",
     verse: {
       place,
       reference: placeName(place, lang),
-      text: "Ta parole est une lampe à mes pieds, Et une lumière sur mon sentier.",
+      text,
       version: dictionaries[lang].bibleVersion,
+      lang,
     },
-    ...dictionaries[lang].landing.sample,
+    ...commentary,
     reviewed: true,
   };
 }

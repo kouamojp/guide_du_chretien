@@ -32,7 +32,7 @@ export function Scripture({ data, bookName, target, kept }: Props) {
 
   return (
     <>
-      <p lang="fr">
+      <p>
         <span className="chapter" aria-hidden="true">{data.chapter}</span>
         {data.verses.map(({ verse, text }) => {
           const favorite = favorites.has(verse);
@@ -43,7 +43,7 @@ export function Scripture({ data, bookName, target, kept }: Props) {
               <span className="together"><sup>
                 <button
                   type="button" className={favorite ? 'kept' : undefined} aria-pressed={verse === selected}
-                  lang={lang} aria-label={t.bible.verse(verse, favorite)}
+                  aria-label={t.bible.verse(verse, favorite)}
                 >
                   {verse}
                 </button>

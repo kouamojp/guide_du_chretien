@@ -7,15 +7,11 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: { default: t.bible.title, template: `%s | ${t.brand}` }, description: t.bible.description };
 }
 
-export default async function BibleLayout({ children }: { children: React.ReactNode }) {
-  const { t } = await getT();
+export default function BibleLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="page bible">
       <SiteHeader current="bible" />
-      <main>
-        {t.frenchOnly.bible && <p className="small">{t.frenchOnly.bible}</p>}
-        {children}
-      </main>
+      <main>{children}</main>
     </div>
   );
 }

@@ -83,7 +83,7 @@ export default function Today() {
         <View style={styles.leaf}>
           <View style={styles.reference}>
             <Text style={styles.chapter} importantForAccessibility="no" accessibilityElementsHidden>{place.chapter}</Text>
-            <Small style={styles.dim}>{name}{'\n'}{t.bibleVersion}</Small>
+            <Small style={styles.dim}>{name}{'\n'}{content.verse.version}</Small>
           </View>
           <Text style={styles.verseText}>{content.verse.text}</Text>
           <LinkButton
@@ -101,7 +101,7 @@ export default function Today() {
           <Part title={t.leaf.meditate} text={content.meditation} />
           <Part title={t.leaf.act} text={content.action} />
           {!content.reviewed && <Small style={styles.dim}>{t.leaf.draft}</Small>}
-          {!!t.frenchOnly.commentary && <Small style={styles.dim}>{t.frenchOnly.commentary}</Small>}
+          {!!t.frenchCommentary && <Small style={styles.dim}>{t.frenchCommentary}</Small>}
         </View>
         <Button onPress={() => router.push('/bible')}>{t.openBible}</Button>
         <View>

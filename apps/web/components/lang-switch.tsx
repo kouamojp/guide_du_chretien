@@ -12,7 +12,7 @@ export function LangSwitch({ signedIn = false }: { signedIn?: boolean }) {
   const { lang, t } = useT();
   const [error, setError] = useState('');
   const other = lang === 'fr' ? 'en' : 'fr';
-  const href = switchPath(usePathname(), other);
+  const pathname = usePathname();
 
   async function choose(event: MouseEvent) {
     // Ouvrir dans un nouvel onglet reste possible.
@@ -29,12 +29,12 @@ export function LangSwitch({ signedIn = false }: { signedIn?: boolean }) {
       }
     }
     document.cookie = `gdc_lang=${other}; path=/; max-age=31536000; samesite=lax`;
-    window.location.assign(href + window.location.search + window.location.hash);
+    window.location.assign(switchPath(pathname, other, window.location.search));
   }
 
   return (
     <>
-      <a href={href} lang={other} hrefLang={other} onClick={choose}>{langNames[other]}</a>
+      <a href={switchPath(pathname, other)} lang={other} hrefLang={other} onClick={choose}>{langNames[other]}</a>
       {error && <span className="error" role="alert">{error}</span>}
     </>
   );

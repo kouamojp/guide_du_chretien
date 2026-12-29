@@ -40,8 +40,8 @@ const fr = {
   nav: {
     label: 'Principale', today: 'Aujourd’hui', bible: 'Bible', favorites: 'Favoris', admin: 'Administration',
   },
-  /** Le texte biblique et les commentaires n'existent pour l'instant qu'en français. */
-  frenchOnly: { bible: '', commentary: '' },
+  /** Affiché sous un commentaire qui n'est pas encore traduit. */
+  frenchCommentary: '',
   bibleVersion: 'Louis Segond 1910',
   notFound: {
     title: 'Page introuvable',
@@ -68,6 +68,7 @@ const fr = {
     intro: 'Chaque matin, un verset de la Bible, de quoi le comprendre, une prière, une question à méditer et un geste à poser.',
     example: 'Exemple d’une journée',
     sample: {
+      verse: 'Ta parole est une lampe à mes pieds, Et une lumière sur mon sentier.',
       explanation: 'Quelques phrases simples pour situer le passage et en saisir le sens.',
       prayer: 'Une courte prière inspirée du verset, à dire telle quelle ou avec vos mots.',
       meditation: 'Une question à garder avec vous.',
@@ -188,11 +189,8 @@ const en: Dictionary = {
   signOut: 'Sign out',
   openBible: 'Open the Bible',
   nav: { label: 'Main', today: 'Today', bible: 'Bible', favorites: 'Favorites', admin: 'Administration' },
-  frenchOnly: {
-    bible: 'The Bible text is in French for now. An English Bible is on its way.',
-    commentary: 'The verse and commentary are in French for now. The English version is on its way.',
-  },
-  bibleVersion: 'Louis Segond 1910 (French)',
+  frenchCommentary: 'The commentary is in French for now. The English version is on its way.',
+  bibleVersion: 'Berean Standard Bible',
   notFound: {
     title: 'Page not found',
     heading: 'This page doesn’t exist',
@@ -218,6 +216,7 @@ const en: Dictionary = {
     intro: 'Every morning, a Bible verse, help to understand it, a prayer, a question to ponder and one thing to do.',
     example: 'Example of a day',
     sample: {
+      verse: 'Your word is a lamp to my feet and a light to my path.',
       explanation: 'A few simple sentences to place the passage and grasp its meaning.',
       prayer: 'A short prayer inspired by the verse, to say as it is or in your own words.',
       meditation: 'A question to carry with you.',
@@ -227,7 +226,7 @@ const en: Dictionary = {
     moreThemes: 'The other themes will open as their texts are ready.',
     reviewed: 'Every commentary is reviewed before it is published.',
     bibleTitle: 'The whole Bible to read',
-    bibleText: 'All 66 books, with search, even without an account. With an account, you can keep your favorite verses.',
+    bibleText: 'All 66 books of the Berean Standard Bible, with search, even without an account. With an account, you can keep your favorite verses.',
     soonTitle: 'Coming soon',
     soonText: 'A reminder every morning, and offline reading.',
     closing: 'Start with today’s verse',
@@ -264,11 +263,11 @@ const en: Dictionary = {
   },
   bible: {
     title: 'The Bible',
-    description: 'Read and search the Bible.',
+    description: 'Read and search the Berean Standard Bible.',
     failed: 'The Bible couldn’t be displayed',
     old: 'Old Testament',
     new: 'New Testament',
-    source: 'Louis Segond 1910 (French), public domain.',
+    source: 'Berean Standard Bible, public domain.',
     allBooks: 'All books',
     chooseChapter: 'Choose a chapter',
     chapter: (n) => `Chapter ${n}`,
@@ -281,7 +280,7 @@ const en: Dictionary = {
   search: {
     title: 'Search the Bible',
     label: 'Search for a word or passage',
-    placeholder: 'John 3:16, or a French word',
+    placeholder: 'shepherd, or John 3:16',
     submit: 'Search',
     read: (place) => `Read ${place}`,
     none: 'No verse contains all these words. Try a single word, or how it starts.',
@@ -306,7 +305,7 @@ const en: Dictionary = {
     badLogin: 'Incorrect email or password.',
     noVerseToday: 'Today’s verse isn’t available yet.',
     searchTooShort: 'Enter a word of at least two letters, or a reference such as John 3:16.',
-    noChapter: 'This chapter doesn’t exist in this Bible.',
+    noChapter: 'This chapter doesn’t exist in the Berean Standard Bible.',
     noVerse: 'Verse not found.',
     emailInvalid: 'Invalid email address.',
     nameMissing: 'Enter your first name or full name.',

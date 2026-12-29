@@ -37,7 +37,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
           {found.results.map((r) => (
             <li key={`${r.book}${r.chapter}:${r.verse}`}>
               <Link href={placeHref(r, lang)} prefetch={false}>{placeName(r, lang)}</Link>
-              <p lang="fr">{markWords(r.text, q).map((w, i) => (w.found ? <mark key={i}>{w.part}</mark> : w.part))}</p>
+              <p>{markWords(r.text, q).map((w, i) => (w.found ? <mark key={i}>{w.part}</mark> : w.part))}</p>
             </li>
           ))}
         </ul>

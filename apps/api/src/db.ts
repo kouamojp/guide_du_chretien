@@ -41,6 +41,16 @@ const schema = [
     text text not null,
     primary key (book, chapter, verse)
   )`,
+  // Bible anglaise, dans sa propre numérotation. Contenus et favoris suivent toujours bible_verses ;
+  // verse-map.ts fait le lien entre les deux.
+  `create table if not exists bible_verses_en (
+    book text not null,
+    chapter int not null,
+    verse int not null,
+    text text not null,
+    simple text generated always as (${plainText}) stored,
+    primary key (book, chapter, verse)
+  )`,
   `create table if not exists daily_contents (
     id int primary key,
     theme text not null,
@@ -98,10 +108,9 @@ export async function openDb(options: { url?: string; memory?: boolean } = {}): 
   return db;
 }
 
-/** Ajoute la Bible et les brouillons qui n'ont jamais été ajoutés. */
-export async function seed(db: Db) {
-  const { rows } = await db.query<{ n: number }>('select count(*)::int as n from bible_verses');
-  const verses = readFileSync(here('../data/lsg1910.txt'), 'utf8')
+async function seedBible(db: Db, table: string, file: string) {
+  const { rows } = await db.query<{ n: number }>(`select count(*)::int as n from ${table}`);
+  const verses = readFileSync(here(`../data/${file}`), 'utf8')
     .replace(/^\uFEFF/, '')
     .split(/\r?\n/)
     .flatMap((line) => {
@@ -112,13 +121,19 @@ export async function seed(db: Db) {
     for (let i = 0; i < verses.length; i += 5000) {
       const part = verses.slice(i, i + 5000);
       await db.query(
-        `insert into bible_verses (book, chapter, verse, text)
+        `insert into ${table} (book, chapter, verse, text)
          select * from unnest($1::text[], $2::int[], $3::int[], $4::text[])
          on conflict do nothing`,
         [part.map((v) => v[0]), part.map((v) => v[1]), part.map((v) => v[2]), part.map((v) => v[3])],
       );
     }
   }
+}
+
+/** Ajoute les Bibles et les brouillons qui n'ont jamais été ajoutés. */
+export async function seed(db: Db) {
+  await seedBible(db, 'bible_verses', 'lsg1910.txt');
+  await seedBible(db, 'bible_verses_en', 'bsb.txt');
   // Bases remplies avant l'existence de seeded_drafts : elles ont déjà reçu les 7 premiers.
   await db.query(
     `insert into seeded_drafts select generate_series(1, 7)

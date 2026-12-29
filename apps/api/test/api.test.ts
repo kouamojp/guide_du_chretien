@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import {
-  bookFromSlug, bookName, bookNames, bookSlug, contentSchema, formatDay, markWords, parseReference, pickLang, themeName, themes,
+  bookFromSlug, bookName, bookNames, bookSlug, contentSchema, formatDay, markWords, parseReference, pickLang, themeName, themes, toEnglish, toFrench,
   type AdminContent, type AdminOverview, type AuthResponse, type BibleChapter, type BibleSearch, type Favorite, type SampleResponse, type ScheduleDay, type TodayResponse,
 } from '@gdc/shared';
 import { createApp } from '../src/app.ts';
@@ -368,4 +368,103 @@ test('langue : le compte garde la langue choisie', async () => {
   assert.equal((await today(token)).user.language, 'fr');
   assert.equal((await call('PUT', '/me/language', { language: 'de' }, bearer(token))).status, 400);
   assert.equal((await call('PUT', '/me/language', { language: 'en' })).status, 401);
+});
+
+const english = { 'Accept-Language': 'en' };
+
+test('correspondance : chaque verset des deux Bibles retrouve son équivalent', async () => {
+  type Row = { book: string; chapter: number; verse: number };
+  const key = (p: Row) => `${p.book} ${p.chapter}:${p.verse}`;
+  const fr = (await db.query<Row>('select book, chapter, verse from bible_verses')).rows;
+  const en = (await db.query<Row>('select book, chapter, verse from bible_verses_en')).rows;
+  assert.equal(en.length, 31086);
+  const [inFr, inEn] = [new Set(fr.map(key)), new Set(en.map(key))];
+  const missing: string[] = [];
+  for (const p of fr) {
+    const found = toEnglish(p);
+    if (found.length === 0) missing.push(key(p));
+    for (const e of found) assert.ok(inEn.has(key(e)), `${key(p)} -> ${key(e)}`);
+  }
+  // Versets que la Berean Standard Bible donne en note.
+  assert.equal(missing.length, 14);
+  for (const e of en) {
+    const back = toFrench(e);
+    assert.ok(back.length > 0, key(e));
+    for (const p of back) {
+      assert.ok(inFr.has(key(p)), `${key(e)} -> ${key(p)}`);
+      assert.ok(toEnglish(p).some((x) => key(x) === key(e)), key(e));
+    }
+  }
+  const at = (book: string, chapter: number, verse: number) => ({ book, chapter, verse });
+  assert.deepEqual(toEnglish(at('PSA', 4, 9)), [at('PSA', 4, 8)]);
+  assert.deepEqual(toEnglish(at('PSA', 51, 12)), [at('PSA', 51, 10)]);
+  assert.deepEqual(toEnglish(at('JOH', 3, 16)), [at('JOH', 3, 16)]);
+  assert.deepEqual(toFrench(at('ISA', 9, 6)), [at('ISA', 9, 5)]);
+});
+
+test('Bible anglaise : lecture et recherche', async () => {
+  const get = async (path: string) => call('GET', path, undefined, english);
+  const psalm = await get('/bible/PSA/51');
+  assert.match(psalm.headers.get('vary') ?? '', /Accept-Language/i);
+  const { verses } = (await psalm.json()) as BibleChapter;
+  assert.equal(verses.length, 19);
+  assert.match(verses[9]!.text, /clean heart/);
+  assert.equal(((await (await call('GET', '/bible/PSA/51')).json()) as BibleChapter).verses.length, 21);
+  const found = (await (await get('/bible/search?q=shepherd')).json()) as BibleSearch;
+  assert.ok(found.results.some((r) => r.book === 'PSA' && r.chapter === 23 && r.verse === 1));
+  const reference = async (q: string) => ((await (await get(`/bible/search?q=${encodeURIComponent(q)}`)).json()) as BibleSearch).reference;
+  assert.deepEqual(await reference('Psalm 51:19'), { book: 'PSA', chapter: 51, verse: 19 });
+  assert.equal(await reference('Psalm 51:21'), null);
+});
+
+test('favoris : gardés dans une langue, retrouvés dans l’autre avec le bon numéro', async () => {
+  const auth = bearer(await signUp('deux-langues@example.com'));
+  const list = async (headers = {}, query = '') =>
+    ((await (await call('GET', `/favorites${query}`, undefined, { ...auth, ...headers })).json()) as Favorite[])
+      .map((f) => `${f.book} ${f.chapter}:${f.verse} ${f.lang}`).sort();
+  const set = async (method: string, place: string, headers = {}) =>
+    assert.equal((await call(method, `/favorites/${place}`, undefined, { ...auth, ...headers })).status, 204, place);
+
+  await set('PUT', 'PSA/51/10', english);
+  assert.deepEqual(await list(), ['PSA 51:12 fr']);
+  assert.deepEqual(await list(english), ['PSA 51:10 en']);
+  await set('DELETE', 'PSA/51/12');
+  assert.deepEqual(await list(english), []);
+
+  // Le titre du psaume et son premier verset ne font qu'un en anglais.
+  await set('PUT', 'PSA/3/1');
+  await set('PUT', 'PSA/3/2');
+  assert.deepEqual(await list(english), ['PSA 3:1 en']);
+  await set('DELETE', 'PSA/3/1', english);
+  assert.deepEqual(await list(), []);
+
+  // Le chapitre change de numéro d'une Bible à l'autre.
+  await set('PUT', 'JON/1/17', english);
+  assert.deepEqual(await list({}, '?book=JON&chapter=2'), ['JON 2:1 fr']);
+  assert.deepEqual(await list(english, '?book=JON&chapter=1'), ['JON 1:17 en']);
+  assert.deepEqual(await list(english, '?book=JON&chapter=2'), []);
+  await set('DELETE', 'JON/1/17', english);
+
+  // Absent de la Bible anglaise : le favori reste visible, en français.
+  await set('PUT', 'ACT/8/37');
+  assert.deepEqual(await list(english), ['ACT 8:37 fr']);
+  await set('DELETE', 'ACT/8/37', english);
+  assert.deepEqual(await list(), []);
+  assert.equal((await call('PUT', '/favorites/PSA/51/99', undefined, { ...auth, ...english })).status, 404);
+});
+
+test('verset du jour : même contenu dans les deux langues, avec la numérotation de chacune', async () => {
+  const auth = bearer(await signUp('jour-anglais@example.com'));
+  const { rows } = await db.query<{ id: number }>("select id from daily_contents where book = 'PSA' and chapter = 4 and verse = 9");
+  now = new Date('2028-03-01T12:00:00Z');
+  await db.query("insert into daily_schedule (date, content_id) values ('2028-03-01', $1)", [rows[0]!.id]);
+  const read = async (headers = {}) => (await (await call('GET', '/today', undefined, { ...auth, ...headers })).json()) as TodayResponse;
+  const [fr, en] = [await read(), await read(english)];
+  assert.equal(fr.content.verse.reference, 'Psaumes 4:9');
+  assert.equal(en.content.verse.reference, 'Psalm 4:8');
+  assert.equal(en.content.verse.version, 'Berean Standard Bible');
+  assert.match(en.content.verse.text, /^I will lie down and sleep in peace/);
+  assert.equal(en.content.explanation, fr.content.explanation);
+  assert.equal((await call('PUT', '/favorites/PSA/4/8', undefined, { ...auth, ...english })).status, 204);
+  assert.equal((await read()).favorite, true);
 });

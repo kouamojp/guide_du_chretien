@@ -35,7 +35,13 @@ npm run build      # version de production du web
 Par défaut, l'API utilise PGlite, un PostgreSQL embarqué stocké dans `apps/api/.data`. Supprimer ce dossier remet la base à zéro.
 Pour un vrai serveur PostgreSQL, copier `apps/api/.env.example` en `.env` et renseigner `DATABASE_URL`. C'est obligatoire en production.
 
-La Bible Louis Segond 1910 (domaine public, source : eBible.org) est importée au premier démarrage.
+Deux Bibles du domaine public sont importées au premier démarrage, toutes deux tirées d'eBible.org : la Louis Segond 1910 et la Berean Standard Bible (texte intact, à ne pas modifier sous ce nom).
+
+Leur numérotation diffère, surtout dans les Psaumes. Contenus et favoris sont enregistrés avec celle de la Louis Segond ; `packages/shared/src/verse-map.ts` fait la correspondance.
+
+## Langues
+
+Le site est en français, et en anglais sous `/en`. Les textes de l'interface sont dans `packages/shared/src/i18n.ts` : TypeScript signale une traduction manquante. L'administration et les commentaires sont en français.
 
 ## Administration
 

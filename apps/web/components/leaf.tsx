@@ -23,11 +23,10 @@ export async function Leaf({ content, label, favorite, commentaryLang = 'fr' }: 
     [t.leaf.meditate, content.meditation],
     [t.leaf.act, content.action],
   ] as const;
-  const notice = commentaryLang === lang ? t.frenchOnly.bible : t.frenchOnly.commentary;
   return (
     <article className="leaf" aria-label={label}>
       <blockquote>
-        <p lang="fr">
+        <p lang={verse.lang}>
           <span className="chapter" aria-hidden="true">{verse.place.chapter}</span>
           <sup aria-hidden="true">{verse.place.verse}</sup>
           {verse.text}
@@ -46,7 +45,7 @@ export async function Leaf({ content, label, favorite, commentaryLang = 'fr' }: 
         <Fragment key={title}><h2>{title}</h2><p lang={commentaryLang}>{spaced(text)}</p></Fragment>
       ))}
       {!content.reviewed && <p className="leaf-note">{t.leaf.draft}</p>}
-      {notice && <p className="leaf-note">{notice}</p>}
+      {commentaryLang !== lang && <p className="leaf-note">{t.frenchCommentary}</p>}
     </article>
   );
 }

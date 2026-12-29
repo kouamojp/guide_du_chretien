@@ -30,7 +30,6 @@ export default function Bible() {
     <Screen>
       <View style={styles.head}>
         <Title>{t.bible.title}</Title>
-        {!!t.frenchOnly.bible && <Small>{t.frenchOnly.bible}</Small>}
         <Field
           label={t.search.label} placeholder={t.search.placeholder} onChangeText={setText} maxLength={100}
           returnKeyType="search" autoCorrect={false} autoCapitalize="none" onSubmitEditing={search}

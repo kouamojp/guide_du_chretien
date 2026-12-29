@@ -9,6 +9,7 @@ import { bibleRoutes } from './bible.ts';
 import { favoriteRoutes } from './favorites.ts';
 import { localDate } from './dates.ts';
 import { fail, langOf } from './lang.ts';
+import { inLang } from './verses.ts';
 import type { Db } from './db.ts';
 
 const COOKIE = 'gdc_session';
@@ -20,20 +21,25 @@ interface ContentRow {
   explanation: string; prayer: string; meditation: string; action: string; reviewed: boolean;
 }
 
-const toContent = (c: ContentRow, lang: Lang) => ({
-  theme: c.theme,
-  verse: {
-    place: { book: c.book, chapter: c.chapter, verse: c.verse },
-    reference: placeName(c, lang),
-    text: c.text,
-    version: dictionaries[lang].bibleVersion,
-  },
-  explanation: c.explanation,
-  prayer: c.prayer,
-  meditation: c.meditation,
-  action: c.action,
-  reviewed: c.reviewed,
-});
+async function toContent(db: Db, c: ContentRow, lang: Lang) {
+  const [group = []] = await inLang(db, [c], lang);
+  const first = group[0]!;
+  return {
+    theme: c.theme,
+    verse: {
+      place: { book: first.book, chapter: first.chapter, verse: first.verse },
+      reference: placeName(first, lang),
+      text: group.map((v) => v.text).join(' '),
+      version: dictionaries[first.lang].bibleVersion,
+      lang: first.lang,
+    },
+    explanation: c.explanation,
+    prayer: c.prayer,
+    meditation: c.meditation,
+    action: c.action,
+    reviewed: c.reviewed,
+  };
+}
 
 interface Options {
   production?: boolean;
@@ -139,7 +145,7 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
       'select distinct theme from daily_contents where reviewed or not $1::boolean', [production],
     );
     const body: SampleResponse = {
-      content: rows[0] ? toContent(rows[0], langOf(req)) : null,
+      content: rows[0] ? await toContent(db, rows[0], langOf(req)) : null,
       themes: themes.rows.map((r) => r.theme),
     };
     res.json(body);
@@ -206,7 +212,7 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
     );
     const body: TodayResponse = {
       user,
-      content: { date, ...toContent(c, langOf(req)) },
+      content: { date, ...await toContent(db, c, langOf(req)) },
       favorite: !!favorite.rows[0],
     };
     res.json(body);

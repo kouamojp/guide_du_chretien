@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { dictionaries, errorText, langs, type ErrorKey, type Lang } from './i18n';
 
 export * from './i18n';
+export * from './verse-map';
 
 /** Palette reprise de la page de présentation. */
 export const colors = {
@@ -188,7 +189,8 @@ export interface DailyContent {
   /** Date locale de l'utilisateur, AAAA-MM-JJ. */
   date: string;
   theme: string;
-  verse: { place: Required<BiblePlace>; reference: string; text: string; version: string };
+  /** Dans la numérotation de la langue demandée. `lang` est la langue du texte. */
+  verse: { place: Required<BiblePlace>; reference: string; text: string; version: string; lang: Lang };
   explanation: string;
   prayer: string;
   meditation: string;
@@ -217,6 +219,8 @@ export interface Favorite {
   chapter: number;
   verse: number;
   text: string;
+  /** Langue du texte : un verset absent de la Bible anglaise reste en français. */
+  lang: Lang;
 }
 
 export interface AuthResponse {
@@ -369,7 +373,8 @@ export const bookSlug = (book: string, lang: Lang = 'fr') => simplify(bookName(b
 export const bookFromSlug = (slug: string, lang: Lang = 'fr') => Object.keys(bookNames).find((b) => bookSlug(b, lang) === slug);
 
 /** « Jean 3:16 » ou « John 3:16 ». */
-export const placeName = (p: BiblePlace, lang: Lang) => `${bookName(p.book, lang)} ${p.chapter}${p.verse ? `:${p.verse}` : ''}`;
+export const placeName = (p: BiblePlace, lang: Lang) =>
+  `${lang === 'en' && p.book === 'PSA' ? 'Psalm' : bookName(p.book, lang)} ${p.chapter}${p.verse ? `:${p.verse}` : ''}`;
 
 /** Reconnaît « Jean 3:16 », « 1 cor 13 » ou « psaume 23.4 », avec les noms de la langue demandée. */
 export function parseReference(query: string, lang: Lang = 'fr'): BiblePlace | null {
