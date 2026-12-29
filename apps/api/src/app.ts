@@ -1,30 +1,32 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
-  ApiError, bookNames, fieldErrors, loginSchema, registerSchema,
-  type AuthResponse, type SampleResponse, type TodayResponse, type User,
+  ApiError, dictionaries, errorText, fieldErrors, languageSchema, loginSchema, placeName, registerSchema,
+  type AuthResponse, type Lang, type SampleResponse, type TodayResponse, type User,
 } from '@gdc/shared';
 import { createLimiter, hashPassword, hashToken, newToken, verifyPassword } from './auth.ts';
 import { adminRoutes } from './admin.ts';
 import { bibleRoutes } from './bible.ts';
 import { favoriteRoutes } from './favorites.ts';
 import { localDate } from './dates.ts';
+import { fail, langOf } from './lang.ts';
 import type { Db } from './db.ts';
 
 const COOKIE = 'gdc_session';
 const SESSION_DAYS = 30;
-const USER_COLUMNS = 'users.id, users.name, users.email, users.goal, users.timezone, users.is_admin as "isAdmin"';
+const USER_COLUMNS = 'users.id, users.name, users.email, users.goal, users.timezone, users.is_admin as "isAdmin", users.language';
 
 interface ContentRow {
   theme: string; book: string; chapter: number; verse: number; text: string;
   explanation: string; prayer: string; meditation: string; action: string; reviewed: boolean;
 }
 
-const toContent = (c: ContentRow) => ({
+const toContent = (c: ContentRow, lang: Lang) => ({
   theme: c.theme,
   verse: {
-    reference: `${bookNames[c.book] ?? c.book} ${c.chapter}:${c.verse}`,
+    place: { book: c.book, chapter: c.chapter, verse: c.verse },
+    reference: placeName(c, lang),
     text: c.text,
-    version: 'Louis Segond 1910',
+    version: dictionaries[lang].bibleVersion,
   },
   explanation: c.explanation,
   prayer: c.prayer,
@@ -59,7 +61,7 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
   const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: production, path: '/' } as const;
   const loginLimit = createLimiter(10, 15 * 60_000);
   const registerLimit = createLimiter(20, 60 * 60_000);
-  const tooMany = () => new ApiError('Trop de tentatives. Réessayez dans quelques minutes.', 429);
+  const tooMany = () => fail('tooMany', 429);
 
   async function openSession(req: Request, res: Response, user: User, status: number) {
     const token = newToken();
@@ -87,7 +89,7 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
       );
       if (rows[0]) return rows[0];
     }
-    throw new ApiError('Connectez-vous pour continuer.', 401);
+    throw fail('signInFirst', 401);
   }
 
   /** En production, seuls les contenus relus sont servis. */
@@ -127,7 +129,7 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
     res.json({ ok: true });
   });
 
-  app.get('/sample', async (_req, res) => {
+  app.get('/sample', async (req, res) => {
     const { rows } = await db.query<ContentRow>(
       `select c.*, v.text from daily_contents c join bible_verses v using (book, chapter, verse)
        where c.reviewed or not $1::boolean order by c.reviewed desc, c.id limit 1`,
@@ -137,7 +139,7 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
       'select distinct theme from daily_contents where reviewed or not $1::boolean', [production],
     );
     const body: SampleResponse = {
-      content: rows[0] ? toContent(rows[0]) : null,
+      content: rows[0] ? toContent(rows[0], langOf(req)) : null,
       themes: themes.rows.map((r) => r.theme),
     };
     res.json(body);
@@ -145,24 +147,21 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
 
   app.post('/auth/register', async (req, res) => {
     const parsed = registerSchema.safeParse(req.body);
-    if (!parsed.success) throw new ApiError('Vérifiez les champs indiqués.', 400, fieldErrors(parsed.error));
+    if (!parsed.success) throw new ApiError('checkFields', 400, fieldErrors(parsed.error, langOf(req)));
     if (!registerLimit(req.ip ?? '')) throw tooMany();
-    const { email, password, name, goal, timezone } = parsed.data;
+    const { email, password, name, goal, timezone, language } = parsed.data;
     const { rows } = await db.query<User>(
-      `insert into users (email, password_hash, name, goal, timezone) values ($1, $2, $3, $4, $5)
+      `insert into users (email, password_hash, name, goal, timezone, language) values ($1, $2, $3, $4, $5, $6)
        on conflict (email) do nothing returning ${USER_COLUMNS}`,
-      [email, await hashPassword(password), name, goal, timezone],
+      [email, await hashPassword(password), name, goal, timezone, language ?? null],
     );
-    if (!rows[0]) {
-      const message = 'Un compte existe déjà avec cette adresse. Connectez-vous.';
-      throw new ApiError(message, 409, { email: message });
-    }
+    if (!rows[0]) throw fail('emailTaken', 409, { email: 'emailTaken' });
     await openSession(req, res, rows[0], 201);
   });
 
   app.post('/auth/login', async (req, res) => {
     const parsed = loginSchema.safeParse(req.body);
-    if (!parsed.success) throw new ApiError('Vérifiez les champs indiqués.', 400, fieldErrors(parsed.error));
+    if (!parsed.success) throw new ApiError('checkFields', 400, fieldErrors(parsed.error, langOf(req)));
     const { email, password } = parsed.data;
     if (!loginLimit(`${req.ip} ${email}`)) throw tooMany();
     const { rows } = await db.query<User & { password_hash: string }>(
@@ -170,7 +169,7 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
       [email],
     );
     if (!(await verifyPassword(password, rows[0]?.password_hash))) {
-      throw new ApiError('E-mail ou mot de passe incorrect.', 401);
+      throw fail('badLogin', 401);
     }
     const { password_hash: _, ...user } = rows[0]!;
     await openSession(req, res, user, 200);
@@ -180,6 +179,14 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
     const token = readToken(req);
     if (token) await db.query('delete from sessions where token_hash = $1', [hashToken(token)]);
     res.clearCookie(COOKIE, cookieOptions).status(204).end();
+  });
+
+  app.put('/me/language', async (req, res) => {
+    const user = await requireUser(req);
+    const parsed = languageSchema.safeParse(req.body);
+    if (!parsed.success) throw fail('invalidRequest', 400);
+    await db.query('update users set language = $2 where id = $1', [user.id, parsed.data.language]);
+    res.status(204).end();
   });
 
   app.delete('/me', async (req, res) => {
@@ -192,14 +199,14 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
     const user = await requireUser(req);
     const date = localDate(now(), user.timezone);
     const c = await contentFor(date);
-    if (!c) throw new ApiError("Le verset du jour n’est pas encore disponible.", 503);
+    if (!c) throw fail('noVerseToday', 503);
     const favorite = await db.query(
       'select 1 from favorites where user_id = $1 and book = $2 and chapter = $3 and verse = $4',
       [user.id, c.book, c.chapter, c.verse],
     );
     const body: TodayResponse = {
       user,
-      content: { date, ...toContent(c) },
+      content: { date, ...toContent(c, langOf(req)) },
       favorite: !!favorite.rows[0],
     };
     res.json(body);
@@ -209,19 +216,21 @@ export function createApp(db: Db, { production = false, now = () => new Date() }
   app.use('/favorites', favoriteRoutes(db, requireUser));
   app.use('/admin', adminRoutes(db, requireUser, now));
 
-  app.use((_req, _res, next) => next(new ApiError('Adresse introuvable.', 404)));
-  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((_req, _res, next) => next(fail('notFound', 404)));
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    const lang = langOf(req);
     if (err instanceof ApiError) {
-      res.status(err.status).json({ error: err.message, fields: err.fields });
+      const fields = Object.fromEntries(Object.entries(err.fields).map(([name, text]) => [name, errorText(lang, text)]));
+      res.status(err.status).json({ error: errorText(lang, err.message), fields });
       return;
     }
     const status = (err as { status?: number }).status;
     if (status && status >= 400 && status < 500) {
-      res.status(status).json({ error: 'Requête invalide.' });
+      res.status(status).json({ error: errorText(lang, 'invalidRequest') });
       return;
     }
     console.error(err);
-    res.status(500).json({ error: 'Une erreur est survenue. Réessayez.' });
+    res.status(500).json({ error: errorText(lang, 'unknown') });
   });
   return app;
 }

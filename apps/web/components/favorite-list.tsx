@@ -13,7 +13,7 @@ export function FavoriteList({ items }: { items: (Favorite & { name: string; hre
       {list.map((f) => (
         <li key={f.name}>
           <Link href={f.href} prefetch={false}>{f.name}</Link>
-          <p>{f.text}</p>
+          <p lang="fr">{f.text}</p>
           <FavoriteButton place={f} name={f.name} kept />
         </li>
       ))}

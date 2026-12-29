@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { ApiError } from '@gdc/shared';
+import { useLang } from '@/lib/lang';
 import { api } from '@/lib/session';
 import { LinkButton, Small } from './ui';
 
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function FavoriteButton({ place, name, kept: initial, color, onChange }: Props) {
+  const { t } = useLang();
   const [kept, setKept] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -25,15 +27,15 @@ export function FavoriteButton({ place, name, kept: initial, color, onChange }: 
       setKept(!kept);
       onChange?.(!kept);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Une erreur est survenue.');
+      setError(e instanceof ApiError ? e.message : t.errors.unknown);
     }
     setBusy(false);
   }
 
-  const text = kept ? 'Retirer des favoris' : 'Ajouter aux favoris';
+  const text = kept ? t.favorites.remove : t.favorites.add;
   return (
     <View>
-      <LinkButton color={color} disabled={busy} label={`${text} : ${name}`} onPress={toggle}>{text}</LinkButton>
+      <LinkButton color={color} disabled={busy} label={t.favorites.named(text, name)} onPress={toggle}>{text}</LinkButton>
       {!!error && <Small accessibilityLiveRegion="polite" style={!!color && { color }}>{error}</Small>}
     </View>
   );

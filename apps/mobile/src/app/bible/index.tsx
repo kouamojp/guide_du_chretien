@@ -1,36 +1,38 @@
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
-import { bookNames, colors, markWords, parseReference, searchWords, type BiblePlace, type BibleSearch } from '@gdc/shared';
+import { bookName, colors, markWords, parseReference, placeName, searchWords, type BiblePlace, type BibleSearch } from '@gdc/shared';
 import { Screen, Waiting } from '@/components/screen';
 import { Body, Button, ErrorText, Field, fonts, LinkButton, Small, Title } from '@/components/ui';
+import { useLang } from '@/lib/lang';
 import { api } from '@/lib/session';
 import { useLoad } from '@/lib/use-load';
 
-const nameOf = (p: BiblePlace) => `${bookNames[p.book]} ${p.chapter}${p.verse ? `:${p.verse}` : ''}`;
 const open = (p: BiblePlace) => router.push({
   pathname: '/bible/[book]/[chapter]',
   params: { book: p.book, chapter: String(p.chapter), verse: String(p.verse ?? '') },
 });
 
 export default function Bible() {
+  const { lang, t } = useLang();
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [hint, setHint] = useState('');
 
   function search() {
     const q = text.trim();
-    const usable = !q || searchWords(q).length > 0 || parseReference(q) !== null;
-    setHint(usable ? '' : 'Écrivez un mot d’au moins deux lettres, ou une référence comme Jean 3:16.');
+    const usable = !q || searchWords(q).length > 0 || parseReference(q, lang) !== null;
+    setHint(usable ? '' : t.errors.searchTooShort);
     if (usable) setQuery(q);
   }
 
   return (
-    <Screen back="Retour">
+    <Screen>
       <View style={styles.head}>
-        <Title>La Bible</Title>
+        <Title>{t.bible.title}</Title>
+        {!!t.frenchOnly.bible && <Small>{t.frenchOnly.bible}</Small>}
         <Field
-          label="Chercher un mot ou un passage" placeholder="berger, ou Jean 3:16" onChangeText={setText} maxLength={100}
+          label={t.search.label} placeholder={t.search.placeholder} onChangeText={setText} maxLength={100}
           returnKeyType="search" autoCorrect={false} autoCapitalize="none" onSubmitEditing={search}
         />
         {!!hint && <ErrorText>{hint}</ErrorText>}
@@ -41,12 +43,13 @@ export default function Bible() {
 }
 
 function Books() {
+  const { lang, t } = useLang();
   const { data, error, retry } = useLoad(api.bible.books);
   if (!data) return <Waiting error={error} retry={retry} />;
   const split = data.findIndex((b) => b.book === 'MAT');
   return (
     <SectionList
-      sections={[{ title: 'Ancien Testament', data: data.slice(0, split) }, { title: 'Nouveau Testament', data: data.slice(split) }]}
+      sections={[{ title: t.bible.old, data: data.slice(0, split) }, { title: t.bible.new, data: data.slice(split) }]}
       keyExtractor={(b) => b.book}
       stickySectionHeadersEnabled={false}
       contentContainerStyle={styles.list}
@@ -56,7 +59,7 @@ function Books() {
           accessibilityRole="button" style={({ pressed }) => [styles.book, pressed && styles.pressed]}
           onPress={() => router.push({ pathname: '/bible/[book]', params: { book: item.book } })}
         >
-          <Body>{bookNames[item.book]}</Body>
+          <Body>{bookName(item.book, lang)}</Body>
         </Pressable>
       )}
     />
@@ -64,6 +67,7 @@ function Books() {
 }
 
 function Results({ query, onClose }: { query: string; onClose: () => void }) {
+  const { lang, t } = useLang();
   const { data, error, retry } = useLoad(useCallback(() => api.bible.search(query), [query]));
   const [more, setMore] = useState<BibleSearch['results']>([]);
   const [page, setPage] = useState(1);
@@ -93,26 +97,25 @@ function Results({ query, onClose }: { query: string; onClose: () => void }) {
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={(
         <View style={styles.summary}>
-          {reference && <Button onPress={() => open(reference)}>{`Lire ${nameOf(reference)}`}</Button>}
+          {reference && <Button onPress={() => open(reference)}>{t.search.read(placeName(reference, lang))}</Button>}
           {!(reference && data.total === 0) && (
             <Small accessibilityLiveRegion="polite">
-              {data.total === 0 ? 'Aucun verset ne contient tous ces mots. Essayez avec un seul mot, ou son début.'
-                : `${data.total} ${data.total > 1 ? 'versets' : 'verset'}`}
+              {data.total === 0 ? t.search.none : t.search.verses(data.total)}
             </Small>
           )}
-          <LinkButton onPress={onClose}>Revenir à la liste des livres</LinkButton>
+          <LinkButton onPress={onClose}>{t.search.backToBooks}</LinkButton>
         </View>
       )}
       renderItem={({ item }) => (
         <Pressable accessibilityRole="button" onPress={() => open(item)} style={({ pressed }) => [styles.result, pressed && styles.pressed]}>
-          <Text style={styles.place}>{nameOf(item)}</Text>
+          <Text style={styles.place}>{placeName(item, lang)}</Text>
           <Body>{markWords(item.text, query).map((w, i) => (w.found ? <Text key={i} style={styles.found}>{w.part}</Text> : w.part))}</Body>
         </Pressable>
       )}
       ListFooterComponent={page < data.pages ? (
         <View style={styles.summary}>
-          {failed && <ErrorText>La suite n’a pas pu être chargée. Réessayez.</ErrorText>}
-          <Button busy={busy} onPress={next}>Voir plus</Button>
+          {failed && <ErrorText>{t.search.moreFailed}</ErrorText>}
+          <Button busy={busy} onPress={next}>{t.search.more}</Button>
         </View>
       ) : undefined}
     />

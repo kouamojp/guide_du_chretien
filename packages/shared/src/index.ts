@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { dictionaries, errorText, langs, type ErrorKey, type Lang } from './i18n';
+
+export * from './i18n';
 
 /** Palette reprise de la page de présentation. */
 export const colors = {
@@ -31,6 +34,19 @@ export const goals = {
 } as const;
 
 export type Goal = keyof typeof goals;
+
+const goalsEn: Record<Goal, string> = {
+  dieu: 'My relationship with God',
+  paix: 'Inner peace',
+  amour: 'Finding love',
+  discipline: 'Discipline',
+  etudes: 'My studies',
+  business: 'My business',
+  finances: 'My finances',
+  sante: 'My health',
+};
+export const goalNames: Record<Lang, Record<Goal, string>> = { fr: goals, en: goalsEn };
+
 export const goalKeys = Object.keys(goals) as [Goal, ...Goal[]];
 
 function isTimeZone(value: string) {
@@ -42,23 +58,30 @@ function isTimeZone(value: string) {
   }
 }
 
-const email = z.string().trim().toLowerCase().pipe(z.email('Adresse e-mail invalide.').max(254));
+/** Les messages des formulaires publics sont des clés, traduites par fieldErrors. */
+const key = (name: ErrorKey) => name;
+
+const email = z.string().trim().toLowerCase().pipe(z.email(key('emailInvalid')).max(254));
 
 export const registerSchema = z.object({
-  name: z.string().trim().min(1, 'Indiquez votre prénom ou votre nom.').max(80, 'Ce nom est trop long.'),
+  name: z.string().trim().min(1, key('nameMissing')).max(80, key('nameLong')),
   email,
   password: z
     .string()
-    .min(8, 'Le mot de passe doit contenir au moins 8 caractères.')
-    .max(200, 'Ce mot de passe est trop long.'),
-  goal: z.enum(goalKeys, 'Choisissez un objectif.'),
-  timezone: z.string().max(64).refine(isTimeZone, 'Fuseau horaire inconnu.'),
-  consent: z.literal(true, "Votre accord est nécessaire pour créer un compte."),
+    .min(8, key('passwordShort'))
+    .max(200, key('passwordLong')),
+  goal: z.enum(goalKeys, key('goalMissing')),
+  timezone: z.string().max(64).refine(isTimeZone, key('timezoneUnknown')),
+  consent: z.literal(true, key('consentMissing')),
+  /** Langue de l'interface au moment de l'inscription. */
+  language: z.enum(langs).optional(),
 });
+
+export const languageSchema = z.object({ language: z.enum(langs) });
 
 export const loginSchema = z.object({
   email,
-  password: z.string().min(1, 'Saisissez votre mot de passe.').max(200),
+  password: z.string().min(1, key('passwordMissing')).max(200),
 });
 
 /** Livres dans l'ordre de la Bible, avec les codes de la table bible_verses. */
@@ -75,11 +98,36 @@ export const bookNames: Record<string, string> = {
   '2PE': '2 Pierre', '1JO': '1 Jean', '2JO': '2 Jean', '3JO': '3 Jean', JUD: 'Jude', REV: 'Apocalypse',
 };
 
+const bookNamesEn: Record<string, string> = {
+  GEN: 'Genesis', EXO: 'Exodus', LEV: 'Leviticus', NUM: 'Numbers', DEU: 'Deuteronomy', JOS: 'Joshua', JDG: 'Judges', RUT: 'Ruth',
+  '1SA': '1 Samuel', '2SA': '2 Samuel', '1KI': '1 Kings', '2KI': '2 Kings', '1CH': '1 Chronicles', '2CH': '2 Chronicles',
+  EZR: 'Ezra', NEH: 'Nehemiah', EST: 'Esther', JOB: 'Job', PSA: 'Psalms', PRO: 'Proverbs', ECC: 'Ecclesiastes',
+  SOL: 'Song of Solomon', ISA: 'Isaiah', JER: 'Jeremiah', LAM: 'Lamentations', EZE: 'Ezekiel', DAN: 'Daniel', HOS: 'Hosea',
+  JOE: 'Joel', AMO: 'Amos', OBA: 'Obadiah', JON: 'Jonah', MIC: 'Micah', NAH: 'Nahum', HAB: 'Habakkuk', ZEP: 'Zephaniah',
+  HAG: 'Haggai', ZEC: 'Zechariah', MAL: 'Malachi',
+  MAT: 'Matthew', MAR: 'Mark', LUK: 'Luke', JOH: 'John', ACT: 'Acts', ROM: 'Romans', '1CO': '1 Corinthians', '2CO': '2 Corinthians',
+  GAL: 'Galatians', EPH: 'Ephesians', PHI: 'Philippians', COL: 'Colossians', '1TH': '1 Thessalonians', '2TH': '2 Thessalonians',
+  '1TI': '1 Timothy', '2TI': '2 Timothy', TIT: 'Titus', PHM: 'Philemon', HEB: 'Hebrews', JAM: 'James', '1PE': '1 Peter',
+  '2PE': '2 Peter', '1JO': '1 John', '2JO': '2 John', '3JO': '3 John', JUD: 'Jude', REV: 'Revelation',
+};
+
+const booksByLang: Record<Lang, Record<string, string>> = { fr: bookNames, en: bookNamesEn };
+export const bookName = (book: string, lang: Lang) => booksByLang[lang][book] ?? book;
+
 /** Les 12 thèmes de la page de présentation. */
 export const themes = [
   'Foi', 'Amour', 'Paix', 'Richesse', 'Santé', 'Succès', 'Mariage', 'Discipline', 'Motivation', 'Leadership',
   'Combat spirituel', 'Prospérité divine',
 ] as const;
+
+const themesEn: Record<(typeof themes)[number], string> = {
+  Foi: 'Faith', Amour: 'Love', Paix: 'Peace', Richesse: 'Wealth', Santé: 'Health', Succès: 'Success', Mariage: 'Marriage',
+  Discipline: 'Discipline', Motivation: 'Motivation', Leadership: 'Leadership', 'Combat spirituel': 'Spiritual warfare',
+  'Prospérité divine': 'Divine prosperity',
+};
+/** Le nom français identifie le thème dans la base ; seul l'affichage est traduit. */
+export const themeName = (theme: string, lang: Lang) =>
+  (lang === 'en' ? (themesEn as Record<string, string>)[theme] : undefined) ?? theme;
 
 const longText = z.string().trim().min(1, 'Ce texte est obligatoire.').max(3000, 'Ce texte dépasse 3 000 caractères.');
 const position = (message: string) => z.coerce.number(message).int(message).min(1, message).max(200, message);
@@ -132,13 +180,15 @@ export interface User {
   goal: Goal;
   timezone: string;
   isAdmin: boolean;
+  /** null tant que le compte n'a pas de langue enregistrée. */
+  language: Lang | null;
 }
 
 export interface DailyContent {
   /** Date locale de l'utilisateur, AAAA-MM-JJ. */
   date: string;
   theme: string;
-  verse: { reference: string; text: string; version: string };
+  verse: { place: Required<BiblePlace>; reference: string; text: string; version: string };
   explanation: string;
   prayer: string;
   meditation: string;
@@ -189,11 +239,11 @@ export class ApiError extends Error {
 }
 
 /** Premier message d'erreur de chaque champ. */
-export function fieldErrors(error: z.ZodError): FieldErrors {
+export function fieldErrors(error: z.ZodError, lang: Lang = 'fr'): FieldErrors {
   const out: FieldErrors = {};
   for (const issue of error.issues) {
     const key = String(issue.path[0] ?? 'form');
-    out[key] ??= issue.message;
+    out[key] ??= errorText(lang, issue.message);
   }
   return out;
 }
@@ -202,30 +252,35 @@ export interface ClientOptions {
   baseUrl: string;
   client: 'web' | 'mobile';
   getToken?: () => string | null;
+  /** Langue des messages, lue à chaque appel. */
+  getLang?: () => Lang;
 }
 
 /** Client HTTP commun au web et au mobile. */
-export function createClient({ baseUrl, client, getToken }: ClientOptions) {
+export function createClient({ baseUrl, client, getToken, getLang = () => 'fr' }: ClientOptions) {
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const token = getToken?.();
+    const lang = getLang();
+    const { errors } = dictionaries[lang];
     let res: Response;
     try {
       res = await fetch(baseUrl + path, {
         method,
         headers: {
           'X-Client': client,
+          'Accept-Language': lang,
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
-      throw new ApiError('Connexion impossible. Vérifiez votre réseau et réessayez.', 0);
+      throw new ApiError(errors.network, 0);
     }
     if (res.status === 204) return undefined as T;
     const data = await res.json().catch(() => null);
     if (!res.ok || data === null) {
-      throw new ApiError(data?.error ?? 'Le service ne répond pas. Réessayez dans un instant.', res.status, data?.fields);
+      throw new ApiError(data?.error ?? errors.unavailable, res.status, data?.fields);
     }
     return data as T;
   }
@@ -235,6 +290,7 @@ export function createClient({ baseUrl, client, getToken }: ClientOptions) {
     login: (input: LoginInput) => request<AuthResponse>('POST', '/auth/login', input),
     logout: () => request<void>('POST', '/auth/logout'),
     today: () => request<TodayResponse>('GET', '/today'),
+    setLanguage: (language: Lang) => request<void>('PUT', '/me/language', { language }),
     deleteAccount: () => request<void>('DELETE', '/me'),
     bible: {
       books: () => request<BibleBook[]>('GET', '/bible'),
@@ -261,11 +317,11 @@ export function createClient({ baseUrl, client, getToken }: ClientOptions) {
   };
 }
 
-/** « lundi 28 décembre » à partir de AAAA-MM-JJ. */
-export function formatDay(date: string) {
-  return new Intl.DateTimeFormat('fr', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
-    .format(new Date(`${date}T00:00:00Z`))
-    .replace(/ 1 /, ' 1er ');
+/** « lundi 28 décembre » ou « Monday, December 28 » à partir de AAAA-MM-JJ. */
+export function formatDay(date: string, lang: Lang = 'fr') {
+  const text = new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'fr', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+    .format(new Date(`${date}T00:00:00Z`));
+  return lang === 'fr' ? text.replace(/ 1 /, ' 1er ') : text;
 }
 
 /** Espaces insécables et apostrophes courbes : « ? » ne passe jamais seul à la ligne. */
@@ -308,16 +364,19 @@ export const simplify = (text: string) =>
 export const searchWords = (query: string) =>
   [...new Set(simplify(query).match(/[a-z0-9]{2,}/g) ?? [])].slice(0, 6);
 
-/** Adresse d'un livre : « 1-corinthiens ». */
-export const bookSlug = (book: string) => simplify(bookNames[book] ?? book).replace(/[^a-z0-9]+/g, '-');
-export const bookFromSlug = (slug: string) => Object.keys(bookNames).find((b) => bookSlug(b) === slug);
+/** Adresse d'un livre : « 1-corinthiens », « 1-corinthians ». */
+export const bookSlug = (book: string, lang: Lang = 'fr') => simplify(bookName(book, lang)).replace(/[^a-z0-9]+/g, '-');
+export const bookFromSlug = (slug: string, lang: Lang = 'fr') => Object.keys(bookNames).find((b) => bookSlug(b, lang) === slug);
 
-/** Reconnaît « Jean 3:16 », « 1 cor 13 » ou « psaume 23.4 ». */
-export function parseReference(query: string): BiblePlace | null {
+/** « Jean 3:16 » ou « John 3:16 ». */
+export const placeName = (p: BiblePlace, lang: Lang) => `${bookName(p.book, lang)} ${p.chapter}${p.verse ? `:${p.verse}` : ''}`;
+
+/** Reconnaît « Jean 3:16 », « 1 cor 13 » ou « psaume 23.4 », avec les noms de la langue demandée. */
+export function parseReference(query: string, lang: Lang = 'fr'): BiblePlace | null {
   const m = /^\s*([1-3]?)\s*([a-z][a-z ]*?)\.?\s*(\d{1,3})(?:\s*[:.,v]\s*(\d{1,3}))?\s*$/.exec(simplify(query));
   if (!m) return null;
   const wanted = (m[1] ? `${m[1]} ` : '') + m[2]!.trim();
-  const names = Object.entries(bookNames).map(([book, name]) => [book, simplify(name)] as const);
+  const names = Object.entries(booksByLang[lang]).map(([book, name]) => [book, simplify(name)] as const);
   const found = names.find(([, n]) => n === wanted) ?? (m[2]!.length > 1 ? names.find(([, n]) => n.startsWith(wanted)) : undefined);
   return found ? { book: found[0], chapter: Number(m[3]), ...(m[4] ? { verse: Number(m[4]) } : {}) } : null;
 }

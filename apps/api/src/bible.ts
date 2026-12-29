@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import {
-  ApiError, bookNames, parseReference, searchWords,
+  bookNames, parseReference, searchWords,
   type BibleBook, type BibleChapter, type BiblePlace, type BibleSearch,
 } from '@gdc/shared';
 import type { Db } from './db.ts';
+import { fail, langOf } from './lang.ts';
 
 const PAGE = 50;
 const order = Object.keys(bookNames);
@@ -31,7 +32,7 @@ export function bibleRoutes(db: Db) {
   router.get('/search', async (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 100) : '';
     const page = /^[1-9]\d{0,3}$/.test(String(req.query.page)) ? Number(req.query.page) : 1;
-    let reference: BiblePlace | null = parseReference(q);
+    let reference: BiblePlace | null = parseReference(q, langOf(req));
     if (reference) {
       const { rows } = await db.query(
         'select 1 from bible_verses where book = $1 and chapter = $2 and verse = $3',
@@ -42,7 +43,7 @@ export function bibleRoutes(db: Db) {
     // Des lettres et des chiffres seulement : rien à échapper dans l'expression régulière.
     const words = searchWords(q);
     if (words.length === 0) {
-      if (!reference) throw new ApiError('Écrivez un mot d’au moins deux lettres, ou une référence comme Jean 3:16.', 400);
+      if (!reference) throw fail('searchTooShort', 400);
       res.json({ reference, total: 0, page: 1, pages: 0, results: [] } satisfies BibleSearch);
       return;
     }
@@ -67,7 +68,7 @@ export function bibleRoutes(db: Db) {
     const current = list[index];
     const chapter = /^[1-9]\d{0,2}$/.test(req.params.chapter) ? Number(req.params.chapter) : 0;
     if (!current || chapter < 1 || chapter > current.chapters) {
-      throw new ApiError("Ce chapitre n’existe pas dans la Louis Segond 1910.", 404);
+      throw fail('noChapter', 404);
     }
     const { rows } = await db.query<{ verse: number; text: string }>(
       'select verse, text from bible_verses where book = $1 and chapter = $2 order by verse',

@@ -2,14 +2,16 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { bookNames, colors, type BiblePlace } from '@gdc/shared';
+import { bookName, colors, placeName, type BiblePlace } from '@gdc/shared';
 import { Screen, Waiting } from '@/components/screen';
 import { FavoriteButton } from '@/components/favorite-button';
 import { Button, fonts, LinkButton, Small } from '@/components/ui';
+import { useLang } from '@/lib/lang';
 import { api } from '@/lib/session';
 import { useLoad } from '@/lib/use-load';
 
 export default function Chapter() {
+  const { lang, t } = useLang();
   const { book, chapter, verse } = useLocalSearchParams<{ book: string; chapter: string; verse?: string }>();
   const { data, error, retry } = useLoad(useCallback(() => api.bible.chapter(book, Number(chapter)), [book, chapter]));
   const [selected, setSelected] = useState<number>();
@@ -27,15 +29,16 @@ export default function Chapter() {
   const turn = (p: BiblePlace) => router.replace({
     pathname: '/bible/[book]/[chapter]', params: { book: p.book, chapter: String(p.chapter) },
   });
-  const label = (p: BiblePlace) => `${bookNames[p.book]} ${p.chapter}`;
+  const label = (p: BiblePlace) => placeName({ book: p.book, chapter: p.chapter }, lang);
+  const name = bookName(book, lang);
 
   return (
-    <Screen back="Retour">
+    <Screen>
       {!data ? <Waiting error={error} retry={retry} /> : (
         <ScrollView ref={scroll} key={`${book}${chapter}`} style={styles.leaf} contentContainerStyle={styles.content}>
-          <View style={styles.head} accessible accessibilityRole="header" accessibilityLabel={`${bookNames[book]} ${chapter}`}>
+          <View style={styles.head} accessible accessibilityRole="header" accessibilityLabel={`${name} ${chapter}`}>
             <Text style={styles.chapter}>{chapter}</Text>
-            <Text style={styles.book}>{bookNames[book]}</Text>
+            <Text style={styles.book}>{name}</Text>
           </View>
           {data.verses.map((v) => {
             const target = String(v.verse) === verse;
@@ -44,8 +47,8 @@ export default function Chapter() {
             return (
               <Text
                 key={v.verse} style={[styles.verse, chosen && styles.chosen]}
-                accessibilityLabel={`Verset ${v.verse}${kept ? ', dans vos favoris' : ''}. ${v.text}`}
-                accessibilityHint="Touchez pour l’ajouter aux favoris ou l’en retirer"
+                accessibilityLabel={`${t.bible.verse(v.verse, kept)}. ${v.text}`}
+                accessibilityHint={t.bible.verseHint}
                 onPress={() => setSelected(v.verse === selected ? undefined : v.verse)}
                 onLayout={target ? (e) => scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 120), animated: false }) : undefined}
               >
@@ -53,20 +56,20 @@ export default function Chapter() {
               </Text>
             );
           })}
-          <Small style={styles.source}>Louis Segond 1910</Small>
+          <Small style={styles.source}>{t.bibleVersion}</Small>
           {data.next && <Button onPress={() => turn(data.next!)}>{label(data.next)}</Button>}
           {data.previous && <LinkButton color={colors.crimson} onPress={() => turn(data.previous!)}>{label(data.previous)}</LinkButton>}
         </ScrollView>
       )}
       {selected !== undefined && (
         <SafeAreaView edges={['bottom']} style={styles.bar}>
-          <Text style={styles.barName} accessibilityLiveRegion="polite">{`${bookNames[book]} ${chapter}:${selected}`}</Text>
+          <Text style={styles.barName} accessibilityLiveRegion="polite">{`${name} ${chapter}:${selected}`}</Text>
           <FavoriteButton
-            key={selected} name={`${bookNames[book]} ${chapter}:${selected}`}
+            key={selected} name={`${name} ${chapter}:${selected}`}
             place={{ book, chapter: Number(chapter), verse: selected }} kept={favorites.includes(selected)}
             onChange={(on) => setFavorites((list) => (on ? [...list, selected] : list.filter((n) => n !== selected)))}
           />
-          <LinkButton onPress={() => setSelected(undefined)}>Fermer</LinkButton>
+          <LinkButton onPress={() => setSelected(undefined)}>{t.close}</LinkButton>
         </SafeAreaView>
       )}
     </Screen>

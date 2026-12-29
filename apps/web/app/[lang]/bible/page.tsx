@@ -1,26 +1,29 @@
 import Link from 'next/link';
-import { bookNames, bookSlug, type BibleBook } from '@gdc/shared';
+import { bookName, bookSlug, type BibleBook } from '@gdc/shared';
 import { BibleSearchForm } from '@/components/bible-search';
 import { bibleGet } from '@/lib/bible';
+import { getT } from '@/lib/i18n';
+import { localPath } from '@/lib/paths';
 
 export default async function Page() {
+  const { lang, t } = await getT();
   const books = await bibleGet<BibleBook[]>('');
   const split = books.findIndex((b) => b.book === 'MAT');
   return (
     <>
-      <h1 className="admin-title">La Bible</h1>
+      <h1 className="admin-title">{t.bible.title}</h1>
       <BibleSearchForm />
-      {[['Ancien Testament', books.slice(0, split)], ['Nouveau Testament', books.slice(split)]].map(([title, list]) => (
+      {[[t.bible.old, books.slice(0, split)], [t.bible.new, books.slice(split)]].map(([title, list]) => (
         <section key={title as string} className="testament">
           <h2>{title as string}</h2>
           <ul className="books">
             {(list as BibleBook[]).map(({ book }) => (
-              <li key={book}><Link href={`/bible/${bookSlug(book)}`} prefetch={false}>{bookNames[book]}</Link></li>
+              <li key={book}><Link href={localPath(`/bible/${bookSlug(book, lang)}`, lang)} prefetch={false}>{bookName(book, lang)}</Link></li>
             ))}
           </ul>
         </section>
       ))}
-      <p className="small">Louis Segond 1910, domaine public.</p>
+      <p className="small">{t.bible.source}</p>
     </>
   );
 }

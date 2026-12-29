@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps } from 'react-native';
 import { colors } from '@gdc/shared';
+import { useLang } from '@/lib/lang';
 
 export const fonts = {
   title: 'Cinzel_600SemiBold',
@@ -42,6 +43,7 @@ export function LinkButton({ children, onPress, color, label, disabled }: {
 }
 
 export function Field({ label, error, hint, secureTextEntry, ...input }: { label: string; error?: string; hint?: string } & TextInputProps) {
+  const { t } = useLang();
   const [shown, setShown] = useState(false);
   return (
     <View style={styles.field}>
@@ -58,10 +60,10 @@ export function Field({ label, error, hint, secureTextEntry, ...input }: { label
         />
         {secureTextEntry && (
           <Pressable
-            accessibilityRole="button" accessibilityLabel={shown ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+            accessibilityRole="button" accessibilityLabel={shown ? t.auth.hidePassword : t.auth.showPassword}
             onPress={() => setShown(!shown)} style={({ pressed }) => [styles.reveal, pressed && styles.linkPressed]}
           >
-            <Text style={styles.linkText}>{shown ? 'Masquer' : 'Afficher'}</Text>
+            <Text style={styles.linkText}>{shown ? t.auth.hide : t.auth.show}</Text>
           </Pressable>
         )}
       </View>
