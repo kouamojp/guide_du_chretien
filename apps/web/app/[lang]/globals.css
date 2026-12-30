@@ -394,6 +394,18 @@ a.row:hover strong {
   border-radius: 8px;
   font-style: italic;
 }
+.pair {
+  display: grid;
+  gap: 0.75rem 2rem;
+}
+.pair .preview {
+  font-size: 1.15rem;
+}
+@media (min-width: 48rem) {
+  .pair {
+    grid-template-columns: 1fr 1.2fr;
+  }
+}
 .remove {
   margin-top: 1.5rem;
 }

@@ -2,7 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ApiError, colors, formatDay, frenchSpacing, placeName, themeName, type TodayResponse } from '@gdc/shared';
+import { ApiError, colors, formatDay, placeName, themeName, typeset, type TodayResponse } from '@gdc/shared';
 import { FavoriteButton } from '@/components/favorite-button';
 import { LangButton } from '@/components/lang-button';
 import { Body, Button, ErrorText, fonts, LinkButton, Small, Title } from '@/components/ui';
@@ -71,6 +71,7 @@ export default function Today() {
   const { user, content, favorite } = data;
   const { place } = content.verse;
   const name = placeName(place, lang);
+  const spaced = (text: string) => typeset(text, content.commentaryLang);
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
       <ScrollView
@@ -96,12 +97,12 @@ export default function Today() {
             {t.leaf.read}
           </LinkButton>
           <FavoriteButton key={`${name}${favorite}`} color={colors.crimson} name={name} kept={favorite} place={place} />
-          <Part title={t.leaf.understand} text={content.explanation} />
-          <Part title={t.leaf.pray} text={content.prayer} />
-          <Part title={t.leaf.meditate} text={content.meditation} />
-          <Part title={t.leaf.act} text={content.action} />
+          <Part title={t.leaf.understand} text={spaced(content.explanation)} />
+          <Part title={t.leaf.pray} text={spaced(content.prayer)} />
+          <Part title={t.leaf.meditate} text={spaced(content.meditation)} />
+          <Part title={t.leaf.act} text={spaced(content.action)} />
           {!content.reviewed && <Small style={styles.dim}>{t.leaf.draft}</Small>}
-          {!!t.frenchCommentary && <Small style={styles.dim}>{t.frenchCommentary}</Small>}
+          {content.commentaryLang !== lang && !!t.frenchCommentary && <Small style={styles.dim}>{t.frenchCommentary}</Small>}
         </View>
         <Button onPress={() => router.push('/bible')}>{t.openBible}</Button>
         <View>
@@ -119,7 +120,7 @@ function Part({ title, text }: { title: string; text: string }) {
   return (
     <View style={{ gap: 4 }}>
       <Text accessibilityRole="header" style={styles.partTitle}>{title}</Text>
-      <Body style={{ color: colors.ink }}>{frenchSpacing(text)}</Body>
+      <Body style={{ color: colors.ink }}>{text}</Body>
     </View>
   );
 }

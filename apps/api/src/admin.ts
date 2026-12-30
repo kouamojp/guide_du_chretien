@@ -1,10 +1,11 @@
 import { Router, type Request } from 'express';
 import {
-  ApiError, bookNames, contentSchema, fieldErrors,
+  ApiError, bookNames, contentSchema, fieldErrors, placeName, translationSchema,
   type AdminContent, type AdminOverview, type ContentInput, type ScheduleDay, type User,
 } from '@gdc/shared';
 import { localDate } from './dates.ts';
 import type { Db } from './db.ts';
+import { inLang } from './verses.ts';
 
 const CALENDAR_DAYS = 30;
 
@@ -34,19 +35,30 @@ export function adminRoutes(db: Db, requireUser: (req: Request) => Promise<User>
   });
 
   async function list(id?: number) {
-    const { rows } = await db.query<Omit<AdminContent, 'reference'>>(
+    const { rows } = await db.query<Omit<AdminContent, 'reference' | 'englishVerse'>>(
       `select c.id, c.theme, c.book, c.chapter, c.verse, v.text as "verseText",
          c.explanation, c.prayer, c.meditation, c.action, c.reviewed,
          u.name as "reviewedBy",
+         case when e.content_id is not null then json_build_object(
+           'explanation', e.explanation, 'prayer', e.prayer, 'meditation', e.meditation, 'action', e.action,
+           'reviewed', e.reviewed, 'reviewedBy', eu.name
+         ) end as english,
          (select max(s.date)::text from daily_schedule s where s.content_id = c.id) as "lastDate"
        from daily_contents c
        join bible_verses v using (book, chapter, verse)
        left join users u on u.id = c.reviewed_by
+       left join contents_en e on e.content_id = c.id
+       left join users eu on eu.id = e.reviewed_by
        where $1::int is null or c.id = $1::int
        order by c.reviewed, c.id`,
       [id ?? null],
     );
-    return rows.map((c): AdminContent => ({ ...c, reference: reference(c) }));
+    const verses = await inLang(db, rows.map((c) => ({ book: c.book, chapter: c.chapter, verse: c.verse, text: c.verseText })), 'en');
+    return rows.map((c, i): AdminContent => ({
+      ...c,
+      reference: reference(c),
+      englishVerse: { reference: placeName(verses[i]![0]!, 'en'), text: verses[i]!.map((v) => v.text).join(' ') },
+    }));
   }
 
   async function one(id: number) {
@@ -104,12 +116,37 @@ export function adminRoutes(db: Db, requireUser: (req: Request) => Promise<User>
   router.put('/contents/:id', async (req, res) => {
     const id = readId(req.params.id);
     const c = await readContent(req);
+    // Un autre verset : le commentaire anglais ne lui correspond plus et doit être relu.
+    await db.query(
+      `update contents_en set reviewed = false, reviewed_by = null, reviewed_at = null
+       from daily_contents c
+       where c.id = content_id and c.id = $1 and (c.book <> $2 or c.chapter <> $3 or c.verse <> $4)`,
+      [id, c.book, c.chapter, c.verse],
+    );
     await db.query(
       `update daily_contents set theme = $1, book = $2, chapter = $3, verse = $4, explanation = $5, prayer = $6,
          meditation = $7, action = $8, reviewed = $9::boolean, reviewed_by = $10::uuid,
          reviewed_at = case when $9::boolean then now() end
        where id = $11`,
       [...values(c, req), id],
+    );
+    res.json(await one(id));
+  });
+
+  router.put('/contents/:id/en', async (req, res) => {
+    const id = readId(req.params.id);
+    const parsed = translationSchema.safeParse(req.body);
+    if (!parsed.success) throw new ApiError('Vérifiez les champs indiqués.', 400, fieldErrors(parsed.error));
+    await one(id);
+    const e = parsed.data;
+    await db.query(
+      `insert into contents_en
+         (content_id, explanation, prayer, meditation, action, reviewed, reviewed_by, reviewed_at)
+       values ($1, $2, $3, $4, $5, $6::boolean, $7::uuid, case when $6::boolean then now() end)
+       on conflict (content_id) do update set explanation = excluded.explanation, prayer = excluded.prayer,
+         meditation = excluded.meditation, action = excluded.action, reviewed = excluded.reviewed,
+         reviewed_by = excluded.reviewed_by, reviewed_at = excluded.reviewed_at`,
+      [id, e.explanation, e.prayer, e.meditation, e.action, e.reviewed, e.reviewed ? admins.get(req)!.id : null],
     );
     res.json(await one(id));
   });

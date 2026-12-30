@@ -148,12 +148,22 @@ export const contentSchema = z.object({
 
 export type ContentInput = z.output<typeof contentSchema>;
 
+/** Commentaire anglais d'un contenu. Il est relu et publié à part du français. */
+export const translationSchema = contentSchema.pick({
+  explanation: true, prayer: true, meditation: true, action: true, reviewed: true,
+});
+
+export type TranslationInput = z.output<typeof translationSchema>;
+
 export interface AdminContent extends Omit<ContentInput, 'theme'> {
   id: number;
   theme: string;
   reference: string;
   verseText: string;
   reviewedBy: string | null;
+  /** null tant qu'aucun texte anglais n'a été écrit. */
+  english: (TranslationInput & { reviewedBy: string | null }) | null;
+  englishVerse: { reference: string; text: string };
   /** Dernière date attribuée, passée ou à venir. */
   lastDate: string | null;
 }
@@ -195,6 +205,8 @@ export interface DailyContent {
   prayer: string;
   meditation: string;
   action: string;
+  /** Langue du commentaire : le français remplace un texte anglais absent ou non relu. */
+  commentaryLang: Lang;
   /** false tant qu'un relecteur n'a pas validé le contenu. */
   reviewed: boolean;
 }
@@ -314,6 +326,7 @@ export function createClient({ baseUrl, client, getToken, getLang = () => 'fr' }
         request<{ text: string }>('GET', `/admin/verse?${new URLSearchParams({ book, chapter, verse })}`),
       createContent: (input: ContentInput) => request<AdminContent>('POST', '/admin/contents', input),
       updateContent: (id: number, input: ContentInput) => request<AdminContent>('PUT', `/admin/contents/${id}`, input),
+      saveEnglish: (id: number, input: TranslationInput) => request<AdminContent>('PUT', `/admin/contents/${id}/en`, input),
       deleteContent: (id: number) => request<void>('DELETE', `/admin/contents/${id}`),
       schedule: (date: string, contentId: number) => request<void>('PUT', `/admin/schedule/${date}`, { contentId }),
       unschedule: (date: string) => request<void>('DELETE', `/admin/schedule/${date}`),
@@ -394,3 +407,6 @@ export function markWords(text: string, query: string) {
     return { part, found: words.some((w) => simple.startsWith(w)) };
   });
 }
+
+/** Met en forme un commentaire selon les usages typographiques de sa langue. */
+export const typeset = (text: string, lang: Lang) => (lang === 'fr' ? frenchSpacing(text) : text.replaceAll("'", '’'));

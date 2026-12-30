@@ -1,22 +1,20 @@
 import Link from 'next/link';
 import { Fragment } from 'react';
-import { frenchSpacing, type DailyContent, type Lang } from '@gdc/shared';
+import { typeset, type DailyContent } from '@gdc/shared';
 import { getT } from '@/lib/i18n';
 import { placeHref } from '@/lib/paths';
 import { FavoriteButton } from './favorite-button';
 
 /** Une journée, composée comme une page de Bible : grand numéro de chapitre, titres en rouge. */
-export async function Leaf({ content, label, favorite, commentaryLang = 'fr' }: {
+export async function Leaf({ content, label, favorite }: {
   content: Omit<DailyContent, 'date'>;
   label: string;
   /** Absent pour un visiteur, qui n'a pas de favoris. */
   favorite?: boolean;
-  /** Langue du commentaire, qui peut différer de celle de la page. */
-  commentaryLang?: Lang;
 }) {
   const { lang, t } = await getT();
-  const { verse } = content;
-  const spaced = (text: string) => (commentaryLang === 'fr' ? frenchSpacing(text) : text);
+  const { verse, commentaryLang } = content;
+  const spaced = (text: string) => typeset(text, commentaryLang);
   const parts = [
     [t.leaf.understand, content.explanation],
     [t.leaf.pray, content.prayer],

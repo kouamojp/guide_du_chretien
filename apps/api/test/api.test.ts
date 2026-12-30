@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import {
-  bookFromSlug, bookName, bookNames, bookSlug, contentSchema, formatDay, markWords, parseReference, pickLang, themeName, themes, toEnglish, toFrench,
+  bookFromSlug, bookName, bookNames, bookSlug, contentSchema, formatDay, markWords, parseReference, pickLang, themeName, themes, toEnglish, toFrench, translationSchema,
   type AdminContent, type AdminOverview, type AuthResponse, type BibleChapter, type BibleSearch, type Favorite, type SampleResponse, type ScheduleDay, type TodayResponse,
 } from '@gdc/shared';
 import { createApp } from '../src/app.ts';
 import { drafts } from '../src/content.ts';
+import { englishDrafts } from '../src/content-en.ts';
 import { localDate } from '../src/dates.ts';
 import { openDb, seed, type Db } from '../src/db.ts';
 
@@ -171,7 +172,7 @@ test("l'administration est fermée aux visiteurs et aux comptes ordinaires", asy
   // S'inscrire en se déclarant administrateur ne donne aucun droit.
   const user = bearer(await signUp('curieux@example.com', { isAdmin: true, is_admin: true }));
   for (const [method, path] of [
-    ['GET', '/admin/contents'], ['GET', '/admin/contents/1'], ['POST', '/admin/contents'], ['PUT', '/admin/contents/1'],
+    ['GET', '/admin/contents'], ['GET', '/admin/contents/1'], ['POST', '/admin/contents'], ['PUT', '/admin/contents/1'], ['PUT', '/admin/contents/1/en'],
     ['DELETE', '/admin/contents/1'], ['GET', '/admin/verse'], ['GET', '/admin/schedule'],
     ['PUT', '/admin/schedule/2030-01-01'], ['DELETE', '/admin/schedule/2030-01-01'],
   ] as const) {
@@ -467,4 +468,56 @@ test('verset du jour : même contenu dans les deux langues, avec la numérotatio
   assert.equal(en.content.explanation, fr.content.explanation);
   assert.equal((await call('PUT', '/favorites/PSA/4/8', undefined, { ...auth, ...english })).status, 204);
   assert.equal((await read()).favorite, true);
+});
+
+test('commentaires anglais : un brouillon par contenu, avec des citations exactes', async () => {
+  const keys = drafts.map((d) => `${d.book} ${d.chapter}:${d.verse}`);
+  assert.deepEqual(Object.keys(englishDrafts).sort(), keys.sort());
+  const { rows } = await db.query<{ text: string }>('select text from bible_verses_en');
+  const bible = rows.map((r) => r.text).join('\n');
+  // Mots de l'original ou du lecteur, qui ne sont pas des citations.
+  const own = ['peace, peace,', 'us', 'we'];
+  for (const [key, [explanation, prayer, meditation, action]] of Object.entries(englishDrafts)) {
+    assert.ok(translationSchema.safeParse({ explanation, prayer, meditation, action, reviewed: false }).success, key);
+    assert.match(prayer, / Amen\.$/, key);
+    for (const [, quote] of [explanation, prayer, meditation, action].join(' ').matchAll(/“([^”]+)”/g)) {
+      assert.ok(own.includes(quote!) || bible.includes(quote!.replace(/[.,]$/, '')), `${key} : ${quote}`);
+    }
+  }
+});
+
+test('commentaires anglais : le français reste affiché jusqu’à la relecture', async () => {
+  now = new Date('2028-04-01T08:00:00Z');
+  const admin = await signUpAdmin('relecture@example.com');
+  const id = ((await (await call('POST', '/admin/contents', { ...draft, reviewed: true }, admin)).json()) as AdminContent).id;
+  await db.query("insert into daily_schedule (date, content_id) values ('2028-04-01', $1)", [id]);
+  const today = async (headers = {}) => {
+    const { content } = (await (await call('GET', '/today', undefined, { ...admin, ...headers }, prod)).json()) as TodayResponse;
+    return [content.verse.lang, content.commentaryLang, content.prayer, content.reviewed];
+  };
+  const path = `/admin/contents/${id}`;
+  const english = { explanation: 'Explanation', prayer: 'Prayer', meditation: 'Meditation', action: 'Act' };
+  const save = async (body: object) => call('PUT', `${path}/en`, body, admin);
+
+  assert.deepEqual(await today({ 'Accept-Language': 'en' }), ['en', 'fr', 'Prière', true]);
+  assert.equal((await save({ ...english, prayer: ' ', reviewed: false })).status, 400);
+  const saved = (await (await save({ ...english, reviewed: false })).json()) as AdminContent;
+  assert.deepEqual([saved.english?.prayer, saved.english?.reviewed, saved.english?.reviewedBy], ['Prayer', false, null]);
+  assert.equal(saved.englishVerse.reference, 'John 14:27');
+  assert.deepEqual(await today({ 'Accept-Language': 'en' }), ['en', 'fr', 'Prière', true]);
+
+  const published = (await (await save({ ...english, reviewed: true })).json()) as AdminContent;
+  assert.deepEqual([published.english?.reviewed, published.english?.reviewedBy], [true, 'Test']);
+  assert.deepEqual(await today({ 'Accept-Language': 'en' }), ['en', 'en', 'Prayer', true]);
+  assert.deepEqual(await today(), ['fr', 'fr', 'Prière', true]);
+
+  // Corriger le français ne touche pas à l'anglais ; changer de verset oblige à le relire.
+  const put = async (body: object) => ((await (await call('PUT', path, body, admin)).json()) as AdminContent).english?.reviewed;
+  assert.equal(await put({ ...draft, prayer: 'Corrigée', reviewed: true }), true);
+  assert.equal(await put({ ...draft, verse: 26, reviewed: true }), false);
+  // Un nouveau démarrage ne remplace pas un texte corrigé.
+  await db.query("update contents_en set prayer = 'Fixed' where content_id = 1");
+  await seed(db);
+  assert.equal((await db.query<{ prayer: string }>('select prayer from contents_en where content_id = 1')).rows[0]!.prayer, 'Fixed');
+  assert.equal((await call('PUT', '/admin/contents/99999/en', { ...english, reviewed: false }, admin)).status, 404);
 });

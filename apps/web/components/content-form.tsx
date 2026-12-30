@@ -2,30 +2,10 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, bookNames, contentSchema, fieldErrors, themes, type AdminContent, type FieldErrors } from '@gdc/shared';
 import { api } from '@/lib/api';
-
-const texts = [
-  { name: 'explanation', label: 'Comprendre', hint: "Le contexte du passage, en quelques phrases simples." },
-  { name: 'prayer', label: 'Prier', hint: undefined },
-  { name: 'meditation', label: 'Méditer', hint: "Une question à se poser." },
-  { name: 'action', label: "Agir aujourd’hui", hint: 'Un geste concret, faisable dans la journée.' },
-] as const;
-
-function Field({ name, label, hint, error, children }: {
-  name: string; label: string; hint?: string; error?: string;
-  children: (props: { id: string; name: string; 'aria-invalid': boolean; 'aria-describedby': string | undefined }) => ReactNode;
-}) {
-  const note = error ?? hint;
-  return (
-    <div className="field">
-      <label htmlFor={name}>{label}</label>
-      {children({ id: name, name, 'aria-invalid': !!error, 'aria-describedby': note ? `${name}-note` : undefined })}
-      {note && <p id={`${name}-note`} className={error ? 'error' : 'hint'}>{note}</p>}
-    </div>
-  );
-}
+import { Field, texts, useUnsaved } from './admin-field';
 
 export function ContentForm({ content }: { content?: AdminContent }) {
   const router = useRouter();
@@ -37,30 +17,7 @@ export function ContentForm({ content }: { content?: AdminContent }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const { book, chapter, verse } = place;
-  const dirty = useRef(false);
-
-  // Prévient avant de quitter un texte non enregistré, par un lien ou en fermant l'onglet.
-  useEffect(() => {
-    const onUnload = (e: BeforeUnloadEvent) => {
-      if (dirty.current) e.preventDefault();
-    };
-    const onClick = (e: MouseEvent) => {
-      const link = (e.target as Element).closest('a[href]');
-      if (!link || !dirty.current || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      if (window.confirm('Quitter sans enregistrer vos modifications ?')) {
-        dirty.current = false;
-      } else {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    window.addEventListener('beforeunload', onUnload);
-    document.addEventListener('click', onClick, true);
-    return () => {
-      window.removeEventListener('beforeunload', onUnload);
-      document.removeEventListener('click', onClick, true);
-    };
-  }, []);
+  const dirty = useUnsaved();
 
   useEffect(() => {
     if (!book || !chapter || !verse) {
@@ -146,6 +103,10 @@ export function ContentForm({ content }: { content?: AdminContent }) {
       {content && (
         <p className="small">
           {content.reviewed ? `Publié${content.reviewedBy ? `, relu par ${content.reviewedBy}` : ''}` : 'Brouillon, à relire'}
+          {'. '}
+          <Link href={`/admin/contenus/${content.id}/anglais`}>
+            Version anglaise ({content.english ? (content.english.reviewed ? 'publiée' : 'à relire') : 'à écrire'})
+          </Link>
         </p>
       )}
       <form onSubmit={submit} onChange={() => { dirty.current = true; }} method="post" noValidate className="content-form">

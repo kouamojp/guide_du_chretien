@@ -17,13 +17,19 @@ const SESSION_DAYS = 30;
 const USER_COLUMNS = 'users.id, users.name, users.email, users.goal, users.timezone, users.is_admin as "isAdmin", users.language';
 
 interface ContentRow {
-  theme: string; book: string; chapter: number; verse: number; text: string;
+  id: number; theme: string; book: string; chapter: number; verse: number; text: string;
   explanation: string; prayer: string; meditation: string; action: string; reviewed: boolean;
 }
 
 async function toContent(db: Db, c: ContentRow, lang: Lang) {
   const [group = []] = await inLang(db, [c], lang);
   const first = group[0]!;
+  // Un commentaire anglais ne sort qu'une fois relu ; d'ici là, le français le remplace.
+  const english = lang === 'en' ? (await db.query<Pick<ContentRow, 'explanation' | 'prayer' | 'meditation' | 'action' | 'reviewed'>>(
+    'select explanation, prayer, meditation, action, reviewed from contents_en where content_id = $1 and reviewed',
+    [c.id],
+  )).rows[0] : undefined;
+  const { explanation, prayer, meditation, action, reviewed } = english ?? c;
   return {
     theme: c.theme,
     verse: {
@@ -33,11 +39,8 @@ async function toContent(db: Db, c: ContentRow, lang: Lang) {
       version: dictionaries[first.lang].bibleVersion,
       lang: first.lang,
     },
-    explanation: c.explanation,
-    prayer: c.prayer,
-    meditation: c.meditation,
-    action: c.action,
-    reviewed: c.reviewed,
+    explanation, prayer, meditation, action, reviewed,
+    commentaryLang: english ? 'en' as const : 'fr' as const,
   };
 }
 

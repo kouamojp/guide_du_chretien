@@ -1,13 +1,17 @@
 import Link from 'next/link';
-import { formatDay, themes, type AdminOverview } from '@gdc/shared';
+import { formatDay, themes, type AdminContent, type AdminOverview } from '@gdc/shared';
 import { ThemeFilter } from '@/components/theme-filter';
 import { adminGet } from '@/lib/admin';
 
 const filters = [
   { key: undefined, label: 'Tous' },
-  { key: 'brouillons', label: 'À relire' },
+  { key: 'brouillons', label: 'Français à relire' },
+  { key: 'anglais', label: 'Anglais à relire' },
   { key: 'publies', label: 'Publiés' },
 ] as const;
+
+const matches = (c: AdminContent, key?: (typeof filters)[number]['key']) =>
+  key === 'anglais' ? !c.english?.reviewed : !key || c.reviewed === (key === 'publies');
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ etat?: string | string[]; theme?: string | string[] }> }) {
   const { etat, theme: wanted } = await searchParams;
@@ -15,13 +19,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const theme = themes.find((t) => t === wanted);
   const contents = theme ? all.filter((c) => c.theme === theme) : all;
   const active = filters.find((f) => f.key === etat) ?? filters[0];
-  const published = contents.filter((c) => c.reviewed).length;
-  const counts = [contents.length, contents.length - published, published];
   const hrefOf = (key?: string) => {
     const query = new URLSearchParams({ ...(key ? { etat: key } : {}), ...(theme ? { theme } : {}) }).toString();
     return query ? `/admin?${query}` : '/admin';
   };
-  const shown = active.key ? contents.filter((c) => c.reviewed === (active.key === 'publies')) : contents;
+  const shown = contents.filter((c) => matches(c, active.key));
 
   return (
     <>
@@ -35,21 +37,24 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
       )}
       <ThemeFilter state={active.key} theme={theme} />
       <nav className="nav filters" aria-label="Filtrer les contenus">
-        {filters.map((f, i) => (
-          <Link key={f.label} href={hrefOf(f.key)} aria-current={f === active ? 'page' : undefined}>{f.label} ({counts[i]})</Link>
+        {filters.map((f) => (
+          <Link key={f.label} href={hrefOf(f.key)} aria-current={f === active ? 'page' : undefined}>{f.label} ({contents.filter((c) => matches(c, f.key)).length})</Link>
         ))}
       </nav>
       {shown.length === 0 ? <p className="intro">Aucun contenu ici.</p> : (
         <ul className="rows">
           {shown.map((c) => (
             <li key={c.id}>
-              <Link className="row" href={`/admin/contenus/${c.id}`}>
+              <Link className="row" href={`/admin/contenus/${c.id}${active.key === 'anglais' ? '/anglais' : ''}`}>
                 <span className="row-main">
                   <strong>{c.reference}</strong>
                   <span className="excerpt">{c.verseText}</span>
                 </span>
                 <span className="row-side small">
-                  <span className={c.reviewed ? 'tag ok' : 'tag'}>{c.reviewed ? 'Publié' : 'À relire'}</span>
+                  <span className={c.reviewed ? 'tag ok' : 'tag'}>Français {c.reviewed ? 'publié' : 'à relire'}</span>
+                  <span className={c.english?.reviewed ? 'tag ok' : 'tag'}>
+                    Anglais {c.english ? (c.english.reviewed ? 'publié' : 'à relire') : 'à écrire'}
+                  </span>
                   <span>{c.theme}</span>
                   {c.lastDate && <span>{formatDay(c.lastDate)}</span>}
                 </span>

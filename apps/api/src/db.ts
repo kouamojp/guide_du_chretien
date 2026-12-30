@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import pg from 'pg';
 import { drafts } from './content.ts';
+import { englishDrafts } from './content-en.ts';
 
 export interface Db {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
@@ -63,6 +64,17 @@ const schema = [
     action text not null,
     reviewed boolean not null default false,
     foreign key (book, chapter, verse) references bible_verses(book, chapter, verse)
+  )`,
+  // Commentaires anglais. Le thème et le verset restent ceux du contenu français.
+  `create table if not exists contents_en (
+    content_id int primary key references daily_contents(id) on delete cascade,
+    explanation text not null,
+    prayer text not null,
+    meditation text not null,
+    action text not null,
+    reviewed boolean not null default false,
+    reviewed_by uuid references users(id) on delete set null,
+    reviewed_at timestamptz
   )`,
   // Contenu attribué à chaque date : une fois choisi, il ne change plus de la journée.
   `create table if not exists daily_schedule (
@@ -145,6 +157,16 @@ export async function seed(db: Db) {
        insert into daily_contents (id, theme, book, chapter, verse, explanation, prayer, meditation, action)
        select id, $2, $3, $4::int, $5::int, $6, $7, $8, $9 from added on conflict (id) do nothing`,
       [i + 1, d.theme, d.book, d.chapter, d.verse, d.explanation, d.prayer, d.meditation, d.action],
+    );
+    const english = englishDrafts[`${d.book} ${d.chapter}:${d.verse}`];
+    if (!english) continue;
+    // Seulement si le contenu existe encore et porte toujours sur ce verset. Un texte déjà présent n'est pas touché.
+    await db.query(
+      `insert into contents_en (content_id, explanation, prayer, meditation, action)
+       select id, $5, $6, $7, $8 from daily_contents
+       where id = $1::int and book = $2 and chapter = $3::int and verse = $4::int
+       on conflict do nothing`,
+      [i + 1, d.book, d.chapter, d.verse, ...english],
     );
   }
 }

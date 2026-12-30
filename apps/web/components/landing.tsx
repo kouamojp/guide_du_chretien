@@ -22,6 +22,7 @@ function fallback(lang: Lang): NonNullable<SampleResponse["content"]> {
       lang,
     },
     ...commentary,
+    commentaryLang: lang,
     reviewed: true,
   };
 }
@@ -73,7 +74,6 @@ export async function Landing() {
 
           <Leaf
             content={sample.content ?? fallback(lang)}
-            commentaryLang={sample.content ? "fr" : lang}
             label={t.landing.example}
           />
         </div>

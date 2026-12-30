@@ -41,7 +41,9 @@ Leur numérotation diffère, surtout dans les Psaumes. Contenus et favoris sont 
 
 ## Langues
 
-Le site est en français, et en anglais sous `/en`. Les textes de l'interface sont dans `packages/shared/src/i18n.ts` : TypeScript signale une traduction manquante. L'administration et les commentaires sont en français.
+Le site est en français, et en anglais sous `/en`. Les textes de l'interface sont dans `packages/shared/src/i18n.ts` : TypeScript signale une traduction manquante. L'administration est en français.
+
+Chaque commentaire a une version anglaise, relue et publiée à part dans l'administration. Tant qu'elle n'est pas publiée, le commentaire français s'affiche avec une note.
 
 ## Administration
 
